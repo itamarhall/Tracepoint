@@ -233,10 +233,22 @@ th {
   transition: all 0.15s ease;
   white-space: nowrap;
 }
+.content {
+  color: var(--text-primary) !important;
+}
+.content strong, .content em, .content span {
+  color: var(--text-primary) !important;
+}
+.content table {
+  color: var(--text-primary) !important;
+}
 .side-nav a:hover {
   border-color: var(--accent-purple-border);
   background: rgba(138, 43, 226, 0.16);
   color: #fff;
+}
+.content, .content p, .content li, .content ul, .content ol, .content td, .content th {
+  color: var(--text-primary);
 }
 @media (max-width: 1200px) {
   .side-nav {
