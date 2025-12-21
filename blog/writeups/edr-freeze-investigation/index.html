@@ -188,6 +188,58 @@ th {
 .lightbox .close {
   top: 16px; right: 16px; transform: none; width: 38px; height: 38px; font-size: 20px;
 }
+.content-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 20px;
+  align-items: start;
+}
+.side-nav {
+  position: sticky;
+  top: 110px;
+  background: var(--card-bg);
+  border: 1px solid var(--accent-purple-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+}
+.side-nav h4 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  text-align: left;
+  color: var(--text-primary);
+}
+.side-nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.side-nav a {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: block;
+  color: var(--text-primary);
+  background: rgba(138, 43, 226, 0.08);
+  transition: all 0.15s ease;
+}
+.side-nav a:hover {
+  border-color: var(--accent-purple-border);
+  background: rgba(138, 43, 226, 0.16);
+  color: #fff;
+}
+@media (max-width: 1024px) {
+  .content-layout {
+    grid-template-columns: 1fr;
+  }
+  .side-nav {
+    position: relative;
+    top: 0;
+    order: -1;
+  }
+}
 </style>
 </head>
 <body>
@@ -207,11 +259,26 @@ th {
 <button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme">🌙</button>
 <div class="container">
 <div class="back"><a href="/Tracepoint/blog/writeups/">← Back to Writeups</a></div>
+<div class="content-layout">
+<aside class="side-nav" aria-label="Section navigation">
+  <h4>On this page</h4>
+  <ul>
+    <li><a href="#freezing-procedure">Freezing procedure</a></li>
+    <li><a href="#forensic-case-study-memory-image-indicators">Memory indicators</a></li>
+    <li><a href="#correlated-thread-evidence---msmpeng-werfaultsecure">Thread evidence</a></li>
+    <li><a href="#wer-dbghelp-iat---static-evidence-the-helper-can-invoke-minidumps">WER + dbghelp IAT</a></li>
+    <li><a href="#investigating-command-line-arguments">Command line</a></li>
+    <li><a href="#source-code-correlation">Source code correlation</a></li>
+    <li><a href="#detecting-edr-freeze_1.0-ttps-using-yara">Detection (YARA)</a></li>
+    <li><a href="#closing-thoughts---why-this-technique-matters-beyond-the-poc">Closing thoughts</a></li>
+  </ul>
+</aside>
 <div class="content">
 <div class="meta-top">
 <strong>EDR-Freeze - Forensic Analysis of an EDR Coma Attack</strong>
 <span class="badge">DFIR</span>
 <span class="badge">Memory Forensics</span>
+<span class="badge">Threat Research</span>
 </div>
 <h5>This analysis walks through the inner workings of the EDR-Freeze technique - from thread suspension and handle manipulation to the forensic artifacts it leaves in memory - and highlights how defenders can detect and investigate such activity.</h5>
 <hr>
@@ -631,6 +698,7 @@ them outright, it will be fascinating - and vital - to watch how these
 techniques evolve over time and how defensive strategies must adapt in
 response.</p>
 
+</div>
 </div>
 
 <!-- Resources Section -->
