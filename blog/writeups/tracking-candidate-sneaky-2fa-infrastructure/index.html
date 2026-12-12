@@ -1,0 +1,474 @@
+<!doctype html><html lang="en" id="top"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#101419"><title>Tracking a Candidate 13-Domain Sneaky 2FA Infrastructure Grouping Using Free-Tier OSINT and Microsoft 365 DNS Pivots | Tracepoint</title><meta name="description" content="Following a published kit fingerprint across 13 candidate domains, with public scans, DNS pivots, and explicit confidence limits."><link rel="canonical" href="https://itamarhall.github.io/Tracepoint/blog/writeups/tracking-candidate-sneaky-2fa-infrastructure/"><meta property="og:title" content="Tracking a Candidate 13-Domain Sneaky 2FA Infrastructure Grouping Using Free-Tier OSINT and Microsoft 365 DNS Pivots"><meta property="og:description" content="Following a published kit fingerprint across 13 candidate domains, with public scans, DNS pivots, and explicit confidence limits."><meta property="og:type" content="article"><link rel="icon" href="/Tracepoint/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/Tracepoint/css/styles.css?v=20261212"><script src="/Tracepoint/js/main.js?v=20261212" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="header-inner"><a class="brand" href="/Tracepoint/" aria-label="Tracepoint home"><span class="brand-mark" aria-hidden="true">t<span>.</span></span>tracepoint<span class="brand-dot">/</span></a><nav aria-label="Main navigation"><a href="/Tracepoint/blog/" aria-current="page">Research</a><a href="/Tracepoint/projects/" >Projects</a><a href="/Tracepoint/about/" >About</a><a href="/Tracepoint/contact/" >Contact</a></nav><a class="header-link" href="https://github.com/itamarhall">GitHub <span aria-hidden="true">↗</span></a></div></header><main id="main"><section class="article-header"><a class="eyebrow" href="/Tracepoint/blog/">← Research journal</a><div class="metadata"><time datetime="2026-12-12">12 December 2026</time><span class="tag">Threat intelligence</span><span class="tag">OSINT</span><span>18 min read</span></div><h1>Tracking a Candidate 13-Domain Sneaky 2FA Infrastructure Grouping Using Free-Tier OSINT and Microsoft 365 DNS Pivots</h1><p class="lead">Following a published kit fingerprint across 13 candidate domains, with public scans, DNS pivots, and explicit confidence limits.</p><div class="byline"><span class="author-avatar">IH</span><span>Itamar Hällström<small>Tracepoint</small></span></div></section><div class="article-layout"><aside class="article-toc"><details open><summary>In this investigation</summary><nav aria-label="Article contents"><a href="#bluf">BLUF</a><a href="#methodology-flipping-the-hunt">Methodology: Flipping the Hunt</a><a href="#the-candidate-13-domain-grouping-and-a-revised-first-hypothesis">The Candidate 13-Domain Grouping and a Revised First Hypothesis</a><a href="#shared-mscid-values-and-provisioning-characteristics">Shared mscid Values and Provisioning Characteristics</a><a href="#delivery-layer-and-response-size-and-server-banner-differences">Delivery Layer and Response-Size and Server-Banner Differences</a><a href="#victimology-with-estimative-language">Victimology (With Estimative Language)</a><a href="#telemetry-needed-to-confirm-targeting">Telemetry Needed to Confirm Targeting</a><a href="#defanged-ioc-table-and-references">Defanged IOC Table and References</a></nav></details></aside><article class="prose"><h2 id="bluf">BLUF</h2>
+<p>Public scans identify 12 domains with entry pages consistent with Sneaky 2FA. A thirteenth domain, <code>hiexercadiafl[.]com</code>, is associated through a shared IP and an identical <code>mscid=</code> TXT value. Registry and DNS checks confirm common registration and DNS characteristics and three shared-token pairs. These findings support a candidate infrastructure grouping; they do not establish a single operator, a distinct kit fork, persistent shared tenants or confirmed BEC targeting.</p>
+<p>I started from the kit's published fingerprint and used free-tier, passive sources: urlscan.io, RDAP, public DNS and crt.sh. I read existing public scan records and public registry, DNS and certificate data. I did not submit new scans or connect to any of the suspected phishing hosts.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr>
+<th>Judgment</th>
+<th>Confidence</th>
+<th>Basis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entry pages are consistent with Sneaky 2FA; the precise variant is undetermined</td>
+<td>Moderate-high</td>
+<td><code>/WExOGNhYS0/?submission_uuid=</code> entry path, Cloudflare Turnstile gate and rotating &quot;Verify/Confirm&quot; titles. ANY.RUN's Sneaky 2FA page has listed several of these domains. The successful urlscan landing-page records reviewed stopped at a Cloudflare Turnstile gate; the downstream credential-relay stage was not inspected.</td>
+</tr>
+<tr>
+<td>The 13 domains share registration and DNS characteristics, and include three shared-token pairs</td>
+<td>High (observed)</td>
+<td>RDAP and DNS data: registrar Wild West Domains, Microsoft <code>bdm.microsoftonline.com</code> nameservers, 2026 registrations, no DMARC record across the 12 domains that resolve, three pairs with an identical <code>mscid=</code> TXT value.</td>
+</tr>
+<tr>
+<td>The 13 domains are a candidate infrastructure grouping</td>
+<td>Moderate</td>
+<td>The three shared-token pairs are stronger links than the set as a whole. A shared registrar, DNS provider, PhaaS path and missing DMARC are not independent proof of common control.</td>
+</tr>
+<tr>
+<td>A single operator, a distinct kit fork, persistent shared tenants, or confirmed BEC targeting</td>
+<td>Not established</td>
+<td>Each is a hypothesis that needs lure emails, victim telemetry, historical DNS or tenant evidence. Sneaky 2FA is sold as a service, so multiple customers could produce similar infrastructure.</td>
+</tr>
+<tr>
+<td>A named threat actor</td>
+<td>None found</td>
+<td>I found no public attribution as of 2026-12-12.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Limits: I did not inspect the downstream credential-relay stage, so I have not seen the backend. I have no lure emails, no sign-in logs, and no commercial or historical passive DNS.</p>
+<h2 id="methodology-flipping-the-hunt">Methodology: Flipping the Hunt</h2>
+<p>My first seed, a Microsoft-themed login page I picked by hand from urlscan, turned out to be unattributed commodity infrastructure with no link to a named kit. A published kit fingerprint gives a way to tie hosts to a named family, so I switched direction: start from the fingerprint and hunt forward for matching hosts.</p>
+<p>Three public sources define the fingerprint. Sekoia (published 2025-01-16) documents the kit, its Turnstile gate and the rotating &quot;Confirm your identity/credentials/information&quot; titles, and describes a short entry stage before long <code>/index</code> and <code>/verify</code> paths: <a href="https://www.sekoia.com/blog/sneaky-2fa-exposing-a-new-aitm-phishing-as-a-service">https://www.sekoia.com/blog/sneaky-2fa-exposing-a-new-aitm-phishing-as-a-service</a>. Push Security (first published 2026-08-27, updated 2026-11-30) says the family has evolved and forked since late 2024 and that its URL paths keep changing: <a href="https://pushsecurity.com/threat-intelligence/sneaky-2fa">https://pushsecurity.com/threat-intelligence/sneaky-2fa</a>. ANY.RUN's tracker lists domains, IPs and URLs for the kit, including the short <code>wexognhys0?submission_uuid=</code> entry path: <a href="https://any.run/malware-trends/sneaky2fa/">https://any.run/malware-trends/sneaky2fa/</a>.</p>
+<p>Two urlscan.io queries find matches (the first is also at <a href="https://urlscan.io/search/#page.url%3A%22WExOGNhYS0%22">https://urlscan.io/search/#page.url%3A%22WExOGNhYS0%22</a>):</p>
+<pre><code class="language-text">page.url:&quot;WExOGNhYS0&quot; AND date:&gt;now-120d
+page.url:&quot;submission_uuid&quot; AND date:&gt;now-30d
+</code></pre>
+<p>Observed behavior in my unauthenticated session: urlscan's public search returned a 30-day window. The page showed a &quot;Limited search history&quot; banner inviting a sign-in or free account to search beyond 30 days, and the unauthenticated API response returned <code>search_date_limit_days: 30</code>. That is the limit I observed in my session, not a universal free-account limit (urlscan documents the field at <a href="https://docs.urlscan.io/apis/urlscan-openapi/search">https://docs.urlscan.io/apis/urlscan-openapi/search</a>). Results below are as of 2026-12-12 08:04 UTC and will drift.</p>
+<p><img loading="lazy" decoding="async" src="assets/01-urlscan-cluster-search-annotated.png" alt="urlscan.io search results for page.url WExOGNhYS0, cropped to the top 25 of 42 results and annotated with the query, the 30-day banner, the result count and three rows sharing the kit path" /></p>
+<p><em>Screenshot 1 (annotated; cropped to the top 25 of 42 results). urlscan.io search page.url:&quot;WExOGNhYS0&quot; AND date:&gt;now-120d returned 42 scans across 25 hostnames (2026-11-12 to 2026-12-12) in an unauthenticated session limited to a 30-day window. Marked: (1) the query, (2) the 30-day search-history banner, (3) the result count, (4) the olsongruopltds, intalycare and tradelelectric rows sharing the /WExOGNhYS0/ path, and (5) amber shading on other grouped-domain rows. 12 of the 13 grouped domains appear in the full 42-result set; the other hosts were not assessed. Captured 2026-12-12 08:04 UTC (urlscan footer: page generated 08:04:06 UTC).</em></p>
+<p>Most successful landing-page scans in the grouping share one shape: a redirect from <code>/WExOGNhYS0</code> to <code>/WExOGNhYS0/</code>, a Cloudflare Turnstile iframe, a rotating title, and an aggregate page weight of about 2.24 MB (about 960 KB transferred). The exceptions are <code>rfccrop[.]com</code> (about 323 KB), <code>hiexercadiafl[.]com</code> (a 403 at its root, no landing page) and the two scans that arrived through a redirect chain (about 2.16 MB). urlscan labelled the pages as targeting Microsoft (Consumer).</p>
+<p><img loading="lazy" decoding="async" src="assets/02-urlscan-tradelelectric-summary-annotated.png" alt="urlscan.io summary of tradelelectric.com on 45.61.178.243, AS14956, annotated with the kit path, scan-time IP/ASN row, certificate, Cloudflare Turnstile inset and page title" /></p>
+<p><em>Screenshot 2 (annotated). tradelelectric[.]com, scanned 2026-12-09 21:47 UTC. Marked: (1) submitted and effective URLs with the /WExOGNhYS0/?submission_uuid= path, (2) the scan-time IP/ASN row from urlscan's IP/ASNs table (45[.]61[.]178[.]243, AS14956 ROUTERHOSTING), (3) the Let's Encrypt YE1 certificate issued 2026-11-24, (4) a zoomed inset of the Cloudflare Turnstile widget from urlscan's full-resolution scan screenshot, showing a German-language &quot;Überprüfung fehlgeschlagen&quot; (verification failed) state, and (5) the page title &quot;Verify your credentials&quot;. The &quot;Current DNS A record&quot; line under Live information reflects the page at capture time, not the scan. Captured 2026-12-12 08:04 UTC (urlscan footer: page generated 08:04:25 UTC).</em></p>
+<h2 id="the-candidate-13-domain-grouping-and-a-revised-first-hypothesis">The Candidate 13-Domain Grouping and a Revised First Hypothesis</h2>
+<p>My first read was that the operator was abusing compromised older sites. Current RDAP records date all 13 registrations to 2026, which does not fit long-held legitimate sites. A registration date does not identify the registrant's intent, though, and a lapsed domain that was re-registered would also show a new date. I therefore assess attacker registration as likely, based on the combined evidence: lookalike names, the kit path, and shared DNS and hosting patterns. It is not proven by RDAP alone. The registrations fall into three waves: five domains within 12 days (2026-06-18 to 06-29), four between 2026-08-19 and 09-22, and four between 2026-11-01 and 11-22.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Registered (RDAP)</th>
+<th>Successful kit-path scans, 2026 UTC (count)</th>
+<th>Scan IP · ASN</th>
+<th>Cert at scan (issued)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>aspoolco[.]com</code></td>
+<td>2026-06-18</td>
+<td>11-20 12:09 (1)</td>
+<td>144.172.93.187 · AS14956</td>
+<td>YE1 · 11-11</td>
+</tr>
+<tr>
+<td><code>olsongruopltds[.]com</code></td>
+<td>2026-06-21</td>
+<td>12-08 21:44 (1, via Azure Blob lure)</td>
+<td>172.86.85.144 · AS14956</td>
+<td>YE2 · 12-07</td>
+</tr>
+<tr>
+<td><code>spectrummxray[.]com</code></td>
+<td>2026-06-21</td>
+<td>12-03 11:56-11:57 (2)</td>
+<td>45.61.170.109 · AS14956</td>
+<td>YE2 · 11-23</td>
+</tr>
+<tr>
+<td><code>tradelelectric[.]com</code></td>
+<td>2026-06-22</td>
+<td>12-08 15:10 (via redirector) and 12-09 21:47 (2 successful; plus 1 failed attempt 12-12 05:28)</td>
+<td>45.61.178.243 · AS14956</td>
+<td>YE1 · 11-24</td>
+</tr>
+<tr>
+<td><code>rfccrop[.]com</code></td>
+<td>2026-06-29</td>
+<td>11-29 11:42 - 11-30 08:42 (2)</td>
+<td>144.172.111.172 · AS14956</td>
+<td>YR1 · 11-11</td>
+</tr>
+<tr>
+<td><code>welterstorages[.]com</code></td>
+<td>2026-08-19</td>
+<td>11-30 21:04 (1)</td>
+<td>167.88.174.74 · AS14956</td>
+<td>YE2 · 11-11</td>
+</tr>
+<tr>
+<td><code>blairparkerdesigns[.]com</code></td>
+<td>2026-09-08</td>
+<td>12-07 17:53 - 12-12 05:16 (4)</td>
+<td>162.35.16.58 · AS26666</td>
+<td>YE2 · 12-02</td>
+</tr>
+<tr>
+<td><code>hiexercadiafl[.]com</code></td>
+<td>2026-09-10</td>
+<td>none: root scan returned 403 on 12-01 18:54 (not a landing-page load)</td>
+<td>172.86.85.144 · AS14956</td>
+<td>YE2 · 12-01</td>
+</tr>
+<tr>
+<td><code>sevicechannel[.]com</code></td>
+<td>2026-09-22</td>
+<td>12-01 20:56 - 12-02 06:15 (3)</td>
+<td>172.86.85.144 · AS14956</td>
+<td>YE2 · 11-30</td>
+</tr>
+<tr>
+<td><code>grfllip[.]com</code></td>
+<td>2026-11-01</td>
+<td>12-07 15:15 (1)</td>
+<td>104.194.139.53 · AS14956</td>
+<td>YE2 · 11-16</td>
+</tr>
+<tr>
+<td><code>iwnmweb[.]com</code></td>
+<td>2026-11-02</td>
+<td>12-07 17:52 (1)</td>
+<td>162.35.106.88 · AS19318</td>
+<td>YE2 · 11-11</td>
+</tr>
+<tr>
+<td><code>mvlegacycconstruction[.]com</code></td>
+<td>2026-11-16</td>
+<td>12-02 18:00 - 12-03 07:50 (4)</td>
+<td>77.216.176.57 · AS51167</td>
+<td>YE2 · 12-02</td>
+</tr>
+<tr>
+<td><code>intalycare[.]com</code></td>
+<td>2026-11-22</td>
+<td>12-08 19:06 (1)</td>
+<td>153.75.82.125 · AS14956</td>
+<td>YE1 · 11-24</td>
+</tr>
+</tbody>
+</table></div>
+<p>Registration dates are RDAP registration events (registrar Wild West Domains, LLC for all 13). Scan times are MM-DD and come from urlscan result pages; full scan, RDAP and DNS links are in the evidence list in the last section. The 13 certificates observed at scan time are Let's Encrypt (YE1, YE2 or YR1) and were issued between 2026-11-11 and 2026-12-07, a 26-day interval. That says nothing about first activation, because renewals and reissuance also happen on long-running infrastructure. I retrieved full certificate history for only a few domains because crt.sh was intermittently returning errors.</p>
+<p>Notes on the table. <code>hiexercadiafl[.]com</code> is the weakest member: its root scan returned 403 and I never saw the kit path on it. Its root scan did expose a YE2 certificate issued 2026-12-01. It is associated through a shared IP (with <code>sevicechannel[.]com</code> and <code>olsongruopltds[.]com</code>) and an identical <code>mscid=</code> value. <code>spectrummxray[.]com</code> was scanned on 45[.]61[.]170[.]109 but resolved to 153[.]75[.]84[.]4 on 2026-12-12. <code>sevicechannel[.]com</code> had no A record on 2026-12-12.</p>
+<p><img loading="lazy" decoding="async" src="assets/05-crtsh-sevicechannel-annotated.png" alt="crt.sh identity search for sevicechannel.com, annotated with the query, the Not Before column and brand-name subdomains" /></p>
+<p><em>Screenshot 5 (annotated; right-hand columns trimmed). crt.sh identity search for sevicechannel.com. Marked: (1) the query, (2) the Not Before column (visible rows 2025-02-26 to 2025-03-15), and the brand-name subdomains (3) ralphlauren, (4) apple and (5) homedepot, with (6) webmail shaded amber. The full query returned 480 crt.sh certificate records covering 120 distinct matching names, with Not Before dates from 2020-12-17 to 2025-03-15, all before the 2026-09-22 registration. These are certificate records, not 480 distinct issuance events. Only part of the result set is visible here. Captured 2026-12-12 at about 08:05 UTC (screenshot file time; crt.sh shows no capture footer).</em></p>
+<p><code>sevicechannel[.]com</code> shows why I keep history and current activity apart. RDAP gives a registration date of 2026-09-22, yet crt.sh returned 480 certificate records covering 120 distinct matching names, with Not Before dates from 2020-12-17 to 2025-03-15, for subdomains named after large brands and generic services (<code>homedepot</code>, <code>apple</code>, <code>cvs</code>, <code>ralphlauren</code>, <code>login</code>, <code>portal</code>). Older certificates plus a new registration date suggest a previous registration lifecycle for the name, with a drop and re-registration. I found nothing connecting the earlier holder to the current activity, so the old history is a prior-use signal only. The 2026 activity (Microsoft mail DNS, the kit path on 2026-12-01 and 12-02) stands on its own evidence.</p>
+<p>Excluded from this candidate grouping: <code>proindustra[.]com</code>. It serves the same kit path, but it was registered through Dynadot on 2026-11-30, uses Cloudflare nameservers, returns no MX, and sits behind Cloudflare (a 2026-12-12 rescan by someone else returned a Cloudflare &quot;Suspected Phishing&quot; interstitial). Different provisioning supports leaving it out of this grouping, but it does not prove a different person operates it. Also set aside: <code>bouviernow[.]com</code> (a suspected compromised redirector, see below) and <code>allcityelevetor[.]com</code> (the Firebase lure destination, on Interserver AS26666; I did not collect RDAP or DNS for it).</p>
+<p>Two separate observations on <code>aspoolco[.]com</code>. First, its RDAP record currently carries the <code>clientHold</code> status and the name returned NXDOMAIN on 2026-12-12. Second, RDAP shows a <code>last changed</code> event at 2026-12-07 17:06:39 UTC. That timestamp is not necessarily when the hold was applied. Its only scan I have is 2026-11-20, so I cannot say whether the hold followed a takedown report.</p>
+<h2 id="shared-mscid-values-and-provisioning-characteristics">Shared <code>mscid</code> Values and Provisioning Characteristics</h2>
+<p>All 13 domains are registered with Wild West Domains. RDAP lists Microsoft nameservers for all 13 domains: <code>ns1</code>/<code>ns2</code> under <code>bdm.microsoftonline.com</code> for most, and <code>ns1</code>-<code>ns4</code> for <code>aspoolco</code> and <code>spectrummxray</code>. <code>aspoolco</code> carries <code>clientHold</code> and currently returns <code>NXDOMAIN</code>. That is consistent with purchase through the Microsoft 365 admin portal, but it is not unique proof: Microsoft nameservers show Microsoft DNS delegation, and they can also be configured for domains registered elsewhere, without any reseller evidence. Legitimate small businesses show the same footprint, so on its own it proves little. <code>bouviernow[.]com</code> and <code>proindustra[.]com</code> do not match it.</p>
+<p>The more specific signal is the <code>mscid=</code> DNS TXT token. Three pairs of domains share an identical value. I call them shared-token pairs, potentially indicating shared tenants. Two limits apply. (a) Microsoft has not documented what the token means. The only source I found that maps it to tenants is limited independent research, <a href="https://github.com/yankywilson/m365-bec-estate-2026">https://github.com/yankywilson/m365-bec-estate-2026</a>, which reports a match across ten domains and three tenants but names twelve domains in its verification table; that internal inconsistency is another reason to hold the claim loosely (<a href="https://github.com/yankywilson/m365-bec-estate-2026/blob/main/docs/02-techniques/02-mscid-tenant-fingerprint.md">https://github.com/yankywilson/m365-bec-estate-2026/blob/main/docs/02-techniques/02-mscid-tenant-fingerprint.md</a>). (b) Registration dates do not date tenant assignment or when the TXT record was added, so persistence over time would need historical DNS or tenant telemetry.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Domains</th>
+<th>DNS configured for</th>
+<th>Other observations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td><code>tradelelectric[.]com</code>, <code>blairparkerdesigns[.]com</code></td>
+<td>M365 email on both (Microsoft MX and SPF), plus a Zoho verification TXT on both</td>
+<td>Registered 2026-06-22 and 2026-09-08; different hosting ASNs (AS14956, AS26666)</td>
+</tr>
+<tr>
+<td>B</td>
+<td><code>grfllip[.]com</code>, <code>welterstorages[.]com</code></td>
+<td>Zoho email on both (Zoho MX and SPF)</td>
+<td>Registered 2026-11-01 and 2026-08-19; both on AS14956</td>
+</tr>
+<tr>
+<td>C</td>
+<td><code>sevicechannel[.]com</code>, <code>hiexercadiafl[.]com</code></td>
+<td>M365 email on both (Microsoft MX and SPF)</td>
+<td>Both on 172[.]86[.]85[.]144; registered 2026-09-22 and 2026-09-10</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>MX</th>
+<th>SPF</th>
+<th>mscid= token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>aspoolco[.]com</code></td>
+<td>NXDOMAIN (no DNS)</td>
+<td>n/a</td>
+<td>n/a (NXDOMAIN)</td>
+</tr>
+<tr>
+<td><code>olsongruopltds[.]com</code></td>
+<td>Microsoft mail MX</td>
+<td>EOP include, -all</td>
+<td>unique token</td>
+</tr>
+<tr>
+<td><code>spectrummxray[.]com</code></td>
+<td>Zoho MX</td>
+<td>Zoho include, ~all</td>
+<td>unique token</td>
+</tr>
+<tr>
+<td><code>tradelelectric[.]com</code></td>
+<td>Microsoft mail MX</td>
+<td>EOP include, -all</td>
+<td>Group A</td>
+</tr>
+<tr>
+<td><code>rfccrop[.]com</code></td>
+<td>none returned</td>
+<td>none returned</td>
+<td>unique token</td>
+</tr>
+<tr>
+<td><code>welterstorages[.]com</code></td>
+<td>Zoho MX</td>
+<td>Zoho include, ~all</td>
+<td>Group B</td>
+</tr>
+<tr>
+<td><code>blairparkerdesigns[.]com</code></td>
+<td>Microsoft mail MX</td>
+<td>EOP include, -all</td>
+<td>Group A</td>
+</tr>
+<tr>
+<td><code>hiexercadiafl[.]com</code></td>
+<td>Microsoft mail MX</td>
+<td>EOP include, -all</td>
+<td>Group C</td>
+</tr>
+<tr>
+<td><code>sevicechannel[.]com</code></td>
+<td>Microsoft mail MX</td>
+<td>EOP include, -all</td>
+<td>Group C</td>
+</tr>
+<tr>
+<td><code>grfllip[.]com</code></td>
+<td>Zoho MX</td>
+<td>Zoho include, ~all</td>
+<td>Group B</td>
+</tr>
+<tr>
+<td><code>iwnmweb[.]com</code></td>
+<td>Microsoft mail MX</td>
+<td>EOP include, -all</td>
+<td>unique token</td>
+</tr>
+<tr>
+<td><code>mvlegacycconstruction[.]com</code></td>
+<td>Zoho MX</td>
+<td>Zoho include, ~all</td>
+<td>unique token</td>
+</tr>
+<tr>
+<td><code>intalycare[.]com</code></td>
+<td>Zoho MX</td>
+<td>Zoho include, ~all</td>
+<td>unique token</td>
+</tr>
+</tbody>
+</table></div>
+<p>DNS is configured for M365 or Zohoemail on 11 of the 12 resolving domains. MX and SPF show mail configuration only: they do not show that a mailbox exists, that mail was delivered, or that any lure was sent. None of the 12 resolving domains returns a DMARC record (<code>aspoolco[.]com</code> is NXDOMAIN). That absence is a verified observation, but it says little about provisioning speed or who is behind the domains.</p>
+<p>What the tokens do not show. Six of the 12 resolving domains carry unique tokens, so nine distinct values cover 12 domains. If the token does map to tenants, either many tenants are involved or the set is not one group. <code>olsongruopltds[.]com</code> shares an IP with Group C but carries its own token. A shared registrar, DNS provider, PhaaS path and missing DMARC are not independent proof of common control, so the three pairs are the strongest links and the 13-domain set remains a candidate grouping. The full tokens are in the IOC section for passive-DNS pivots.</p>
+<h2 id="delivery-layer-and-response-size-and-server-banner-differences">Delivery Layer and Response-Size and Server-Banner Differences</h2>
+<p>Three kinds of upstream lure sit in front of the landing pages, each seen in a urlscan redirect chain.</p>
+<ul>
+<li>Suspected compromised redirector: <code>bouviernow[.]com/document04l/</code> redirected to <code>tradelelectric[.]com/WExOGNhYS0/</code> on 2026-12-08 15:10 UTC. RDAP shows a 2017 registration and JustHost nameservers. Separate DNS queries returned Zoho SPF and a DMARC <code>p=none</code> record. That is consistent with an older site, but age and ordinary mail and DNS records do not establish compromise and do not rule out an ownership change, so I call it a suspected compromised redirector pending historical content or other evidence.</li>
+<li>Azure Blob lure: <code>loading333[.]blob[.]core[.]windows[.]net/new/newfilw[.]html</code> redirected to <code>olsongruopltds[.]com/WExOGNhYS0//</code> on 2026-12-08 21:44 UTC (urlscan saw the blob host on a Microsoft AS8075 IP). Block the URL, not Azure Blob.</li>
+<li>Firebase Hosting lures: <code>teamsmeetingrsvp[.]web[.]app</code> and <code>remittance-26ea3[.]web[.]app</code> redirected to <code>allcityelevetor[.]com/WExOGNhYS0/</code> (162[.]35[.]22[.]117, AS26666) in four scans between 2026-12-03 and 2026-12-09.</li>
+</ul>
+<p><img loading="lazy" decoding="async" src="assets/03-urlscan-bouviernow-redirect-annotated.png" alt="urlscan.io summary of bouviernow.com/document04l/ redirecting to tradelelectric.com, annotated" /></p>
+<p><em>Screenshot 3 (annotated). The submitted URL bouviernow[.]com/document04l/ (top line) and the effective URL tradelelectric[.]com/WExOGNhYS0/ (bottom line) are boxed, and the Page URL History (C) ends at the kit path (scan 2026-12-08 15:10 UTC). I treat the redirector as suspected compromised, not confirmed. Captured 2026-12-12 08:04 UTC (urlscan footer: page generated 08:04:37 UTC).</em></p>
+<p><img loading="lazy" decoding="async" src="assets/04-urlscan-azure-blob-lure-annotated.png" alt="urlscan.io summary of the loading333.blob.core.windows.net lure redirecting to olsongruopltds.com, annotated" /></p>
+<p><em>Screenshot 4 (annotated). The submitted Azure Blob URL loading333[.]blob[.]core[.]windows[.]net/new/newfilw[.]html (top line) and the effective URL olsongruopltds[.]com/WExOGNhYS0// (bottom line, note the double slash) are boxed. In the Page URL History, entry 1 (C, amber) is the Azure Blob URL and entries 2-3 (D) are the kit path with the double slash (scan 2026-12-08 21:44 UTC, host 172[.]86[.]85[.]144). Captured 2026-12-12 08:05 UTC (urlscan footer: page generated 08:05:02 UTC).</em></p>
+<p>Response-size and server-banner differences. Most landing pages load a small first stage (about 4 KB) and then a roughly 1 MB document with a Turnstile iframe. The banners and aggregate page weights fall into three observed banner-and-size groups:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr>
+<th>Hosts</th>
+<th>Server banner</th>
+<th>Aggregate page weight in urlscan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rfccrop[.]com</code> (AS14956)</td>
+<td>Apache/2.4.52 (Ubuntu)</td>
+<td>~323 KB loaded / ~130 KB transferred (127 KB in the search list)</td>
+</tr>
+<tr>
+<td>9 hosts: <code>aspoolco</code>, <code>olsongruopltds</code>, <code>spectrummxray</code>, <code>tradelelectric</code>, <code>welterstorages</code>, <code>sevicechannel</code>, <code>grfllip</code>, <code>intalycare</code> (all AS14956) and <code>mvlegacycconstruction</code> (AS51167, Contabo)</td>
+<td>Apache/2.4.58 (Ubuntu)</td>
+<td>~2.24 MB loaded / ~960 KB transferred (938 KB in the search list); ~2.16 MB / ~933 KB for the two scans that came through a redirect chain</td>
+</tr>
+<tr>
+<td><code>blairparkerdesigns[.]com</code> (AS26666), <code>iwnmweb[.]com</code> (AS19318); also non-grouped <code>allcityelevetor[.]com</code> (AS26666)</td>
+<td>Apache/2.4.66 (Ubuntu)</td>
+<td>~2.24 MB loaded / ~960 KB transferred</td>
+</tr>
+</tbody>
+</table></div>
+<p>What this does and does not show. Web-server versions are not kit versions, so the banners say nothing about which build of the kit is running. The aggregate page weights include third-party resources (the Turnstile load from <code>challenges.cloudflare.com</code> is about 28 KB) and depend on loading behavior. The <code>rfccrop[.]com</code> size gap is real, but confirming a kit-build difference, or per-request obfuscation, would need a content comparison. Byte counts for most full loads sit between 2,242,588 and 2,242,777; that near-identical but not exact size is a lead, and I did not diff the documents.</p>
+<h2 id="victimology-with-estimative-language">Victimology (With Estimative Language)</h2>
+<p>Several domains resemble real organisations. Name similarity supports lookalike hypotheses only. It is not evidence that those companies or their customers were targeted or breached. I verified only that each real organisation's public site exists.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Possible lookalike of</th>
+<th>Name similarity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sevicechannel[.]com</code></td>
+<td>ServiceChannel (facilities-management software)</td>
+<td>High: one letter missing from the vendor's name</td>
+</tr>
+<tr>
+<td><code>blairparkerdesigns[.]com</code></td>
+<td>Blair Parker Design</td>
+<td>High: pluralised name</td>
+</tr>
+<tr>
+<td><code>welterstorages[.]com</code></td>
+<td>Welter Storage</td>
+<td>Moderate-high: pluralised name</td>
+</tr>
+<tr>
+<td><code>olsongruopltds[.]com</code></td>
+<td>The Olson Group LTD</td>
+<td>Moderate-high: transposed letters plus &quot;ltds&quot;</td>
+</tr>
+<tr>
+<td><code>spectrummxray[.]com</code></td>
+<td>Spectrum Medical Imaging (SpectrumXray)</td>
+<td>Moderate-high: one extra letter</td>
+</tr>
+<tr>
+<td><code>rfccrop[.]com</code></td>
+<td>&quot;RFC Corp&quot; (unresolved)</td>
+<td>Unresolved: short acronym, and I could not re-verify rfccorp.com</td>
+</tr>
+</tbody>
+</table></div>
+<p>The other seven domains (<code>tradelelectric</code>, <code>grfllip</code>, <code>aspoolco</code>, <code>iwnmweb</code>, <code>intalycare</code>, <code>mvlegacycconstruction</code>, <code>hiexercadiafl</code>) did not map to an organisation I could verify, and I did not guess.</p>
+<p>Hypothesis, to be tested: vendor impersonation or BEC. Lookalikes of small businesses and one SaaS vendor, plus lure hosts named for a Teams RSVP, a remittance and a document link, would fit that pattern. But DNS configured for M365 or Zoho email does not show mailbox existence or lure sending, and I observed no lure email and no victim. This stays a hypothesis until email and victim telemetry say otherwise.</p>
+<h2 id="telemetry-needed-to-confirm-targeting">Telemetry Needed to Confirm Targeting</h2>
+<p>The public data supports a candidate grouping, not confirmed targeting. Confirming targeting would take telemetry I do not have:</p>
+<ul>
+<li>Lure email logs and headers: sending infrastructure and sender domains, to test the vendor-impersonation hypothesis, and any of the 13 domains in reply-to or body links.</li>
+<li>Victim sign-in logs (for example Entra): successful sign-ins shortly after a click on a kit URL, and device or session shifts afterwards. The kit's hosting IPs may not be the egress used to replay stolen sessions.</li>
+<li>Historical passive DNS: when each <code>mscid=</code> TXT record appeared and how many domains sit behind each value, to test the shared-tenant idea.</li>
+</ul>
+<h2 id="defanged-ioc-table-and-references">Defanged IOC Table and References</h2>
+<p>IOCs are defanged. Do not block <code>challenges.cloudflare.com</code>, Azure Blob as a whole, or <code>bouviernow[.]com</code> as a whole. Alert on the kit path and on the specific blob URL instead.</p>
+<pre><code class="language-text"># Candidate infrastructure grouping (13 domains) - defanged
+aspoolco[.]com
+olsongruopltds[.]com
+spectrummxray[.]com
+tradelelectric[.]com
+rfccrop[.]com
+welterstorages[.]com
+blairparkerdesigns[.]com
+hiexercadiafl[.]com
+sevicechannel[.]com
+grfllip[.]com
+iwnmweb[.]com
+mvlegacycconstruction[.]com
+intalycare[.]com
+
+# IP addresses observed in public scans - defanged
+45[.]61[.]178[.]243 (tradelelectric)
+104[.]194[.]139[.]53 (grfllip)
+172[.]86[.]85[.]144 (olsongruopltds, sevicechannel, hiexercadiafl)
+167[.]88[.]174[.]74 (welterstorages)
+144[.]172[.]111[.]172 (rfccrop)
+144[.]172[.]93[.]187 (aspoolco)
+153[.]75[.]82[.]125 (intalycare)
+45[.]61[.]170[.]109 (spectrummxray, scanned 12-03; DNS A on 12-12 was 153[.]75[.]84[.]4)
+162[.]35[.]16[.]58 (blairparkerdesigns)
+162[.]35[.]106[.]88 (iwnmweb)
+77[.]216[.]176[.]57 (mvlegacycconstruction)
+
+# Related, NOT part of the candidate grouping (kit path observed; provisioning differs or was not collected)
+allcityelevetor[.]com   162[.]35[.]22[.]117 (AS26666)  - Firebase lure destination; RDAP/DNS not collected
+proindustra[.]com       172[.]67[.]218[.]165 (Cloudflare) - Dynadot registrar, Cloudflare NS; excluded from this grouping (different provisioning, not proof of a different operator)
+
+# Delivery layer
+hxxps://loading333[.]blob[.]core[.]windows[.]net/new/newfilw[.]html   (block the URL, not Azure Blob)
+hxxps://teamsmeetingrsvp[.]web[.]app/                                 (Firebase Hosting lure)
+hxxps://remittance-26ea3[.]web[.]app/                                 (Firebase Hosting lure)
+hxxps://bouviernow[.]com/document04l/                                 (suspected compromised redirector: alert, do not blanket-block the domain)
+
+# Kit fingerprints (not blockable on their own)
+URL path:    /WExOGNhYS0/  and  /WExOGNhYS0/?submission_uuid=&lt;UUIDv4&gt;  (also seen as /WExOGNhYS0//)
+Page flow:   Cloudflare Turnstile iframe (challenges.cloudflare.com), rotating titles
+             (&quot;Confirm your identity/credentials/information/email&quot;, &quot;Verify your ...&quot;, &quot;Sign-in verification&quot;, &quot;Authenticate your account&quot;)
+Page weight: ~2.24 MB total / ~960 KB transferred in most successful landing-page scans (exceptions in the text)
+
+# DNS TXT tokens (mscid=) - for passive-DNS pivots
+A  tradelelectric[.]com, blairparkerdesigns[.]com:
+   mscid=e+CroZLNf6UFW+t04QNT7DBiOKYMCoYB3qZgyLXabArE3L4yOrZ75QOLFx9aGNCWfHNm0LepQkwRj8BXCyqOYA==
+B  grfllip[.]com, welterstorages[.]com:
+   mscid=u4JhKZ29gW0+nsEubUdi207qG1wwfjdB7XwkuLBdcEAfln4FsnWhIW+XkUB+fihn3d0uT07Y2JeWFKUlq13t4w==
+C  sevicechannel[.]com, hiexercadiafl[.]com:
+   mscid=LnFt8sHZED50glR3vT0XKucXqCj7R7GqUNOSfyHEysz2fuSd8PnEM0iTUqhHOTqmwT94GxOpYuRxk3zFPEWf+w==
+Unique tokens:
+   rfccrop[.]com        mscid=I/943f3gQw4qtUVf6yicsq7bjMSQwy8ugfiOKY5CNUtrTPDkgQ/PitEERwl6OdgzCba0cEWX6uVJeixBKQVloQ==
+   olsongruopltds[.]com mscid=OeGfkf2O7PmAIeZ2NiuqLL19OhSGduTDaOx1ltpCd3Lajh786LkihIUoGwVI1L5B0kuTz6XdrhZqtu4igObWIw==
+   intalycare[.]com     mscid=VuE1co1D+xPMIpl4ShtqGYDLVoXx8S9/kogJszPTbUjPyKXLsCDWphPvAAssIuNlmtJMHE3cmfOGFR1dRBJnqQ==
+   spectrummxray[.]com  mscid=Sp4U1naz1sQqZwzCzfRzcAVn7NHYFxrcNY/SOskCOx8tps/G6rQngrSQjPaFuztX0RPEeOg6z9YY/FCe94UKDQ==
+   mvlegacycconstruction[.]com mscid=D0xvEd577cJT0kF5E7MXcAeGXaNdVpzkg2ImIqjcPiYXg/BuUl2BDlHoIdZUf+LxsBf8Fq0B0R5n1Hx0Dae47w==
+   iwnmweb[.]com        mscid=y8hEAyonnkRTAR636Rp/htAF6tm8RI/jjrql+becDWXLCI9bvloRhJ+Zpd8/fUnKaK14xtHxHDaQJrl6LLV8DA==
+</code></pre>
+<p>Evidence links, per domain: the urlscan result I used, the Verisign RDAP record, and Google Public DNS TXT. The urlscan links describe dated historical scans. RDAP and DNS links return current records and do not preserve collection-time responses.</p>
+<ul>
+<li><code>aspoolco[.]com</code>: <a href="https://urlscan.io/result/01a1f8dc-2a96-7414-9abc-768bc2455a61/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/aspoolco.com">RDAP</a> · <a href="https://dns.google/resolve?name=aspoolco.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>olsongruopltds[.]com</code>: <a href="https://urlscan.io/result/01a2579d-88bc-738d-aea4-1d43cd02d8b7/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/olsongruopltds.com">RDAP</a> · <a href="https://dns.google/resolve?name=olsongruopltds.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>spectrummxray[.]com</code>: <a href="https://urlscan.io/result/01a23bc4-3629-771a-bfdd-d9a25ae34d1e/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/spectrummxray.com">RDAP</a> · <a href="https://dns.google/resolve?name=spectrummxray.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>tradelelectric[.]com</code>: <a href="https://urlscan.io/result/01a25cc6-a50a-77ba-875a-edd7aa6518d0/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/tradelelectric.com">RDAP</a> · <a href="https://dns.google/resolve?name=tradelelectric.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>rfccrop[.]com</code>: <a href="https://urlscan.io/result/01a22b9e-841f-704a-a39e-9a3cef325231/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/rfccrop.com">RDAP</a> · <a href="https://dns.google/resolve?name=rfccrop.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>welterstorages[.]com</code>: <a href="https://urlscan.io/result/01a22e45-f4be-73af-a587-9a8efbca14fe/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/welterstorages.com">RDAP</a> · <a href="https://dns.google/resolve?name=welterstorages.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>blairparkerdesigns[.]com</code>: <a href="https://urlscan.io/result/01a268ad-d2ae-708a-85a4-4d1f68716972/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/blairparkerdesigns.com">RDAP</a> · <a href="https://dns.google/resolve?name=blairparkerdesigns.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>hiexercadiafl[.]com</code>: <a href="https://urlscan.io/result/01a232f5-6139-70ab-9975-00668648e846/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/hiexercadiafl.com">RDAP</a> · <a href="https://dns.google/resolve?name=hiexercadiafl.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>sevicechannel[.]com</code>: <a href="https://urlscan.io/result/01a23564-52bc-75b8-aeb2-f46b55dbb8f0/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/sevicechannel.com">RDAP</a> · <a href="https://dns.google/resolve?name=sevicechannel.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>grfllip[.]com</code>: <a href="https://urlscan.io/result/01a25113-02b1-74a9-a230-f45a3e049c0e/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/grfllip.com">RDAP</a> · <a href="https://dns.google/resolve?name=grfllip.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>iwnmweb[.]com</code>: <a href="https://urlscan.io/result/01a251a2-c00c-719c-a8c4-6389dde86857/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/iwnmweb.com">RDAP</a> · <a href="https://dns.google/resolve?name=iwnmweb.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>mvlegacycconstruction[.]com</code>: <a href="https://urlscan.io/result/01a23ae1-d14c-7779-acca-ee8fe0e9f977/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/mvlegacycconstruction.com">RDAP</a> · <a href="https://dns.google/resolve?name=mvlegacycconstruction.com&amp;type=TXT">DNS TXT</a></li>
+<li><code>intalycare[.]com</code>: <a href="https://urlscan.io/result/01a2570c-9517-7259-9c6d-e4dcc49582ab/">Scan</a> · <a href="https://rdap.verisign.com/com/v1/domain/intalycare.com">RDAP</a> · <a href="https://dns.google/resolve?name=intalycare.com&amp;type=TXT">DNS TXT</a>
+Failed urlscan attempt on <code>tradelelectric[.]com</code>, 2026-12-12 05:28:15 UTC (not a landing-page load): <a href="https://urlscan.io/result/01a268b9-2a8a-703e-8e41-f75371c99330/">Failed scan</a></li>
+</ul>
+<p>MX and DMARC checks use the same Google Public DNS endpoint with <code>type=MX</code>, and with <code>name=_dmarc.&lt;domain&gt;</code> and <code>type=TXT</code>.</p>
+<ul>
+<li><a href="https://www.sekoia.com/blog/sneaky-2fa-exposing-a-new-aitm-phishing-as-a-service">Sneaky 2FA: exposing a new AiTM Phishing-as-a-Service (Sekoia, 2025-01-16)</a> - sekoia.com</li>
+<li><a href="https://pushsecurity.com/threat-intelligence/sneaky-2fa">Sneaky 2FA phishing kit analysis (Push Security, published 2026-08-27, updated 2026-11-30)</a> - pushsecurity.com</li>
+<li><a href="https://any.run/malware-trends/sneaky2fa/">Sneaky 2FA malware trends and IOCs (ANY.RUN; the list is live and changes)</a> - any.run</li>
+<li><a href="https://github.com/yankywilson/m365-bec-estate-2026">M365 Tenant-Backed BEC Estate (yankywilson, limited independent research)</a> - github.com</li>
+<li><a href="https://github.com/yankywilson/m365-bec-estate-2026/blob/main/docs/02-techniques/02-mscid-tenant-fingerprint.md">mscid tenant fingerprint write-up (yankywilson)</a> - github.com</li>
+<li><a href="https://urlscan.io/search/#page.url%3A%22WExOGNhYS0%22">urlscan.io search: page.url WExOGNhYS0</a> - urlscan.io</li>
+<li><a href="https://docs.urlscan.io/apis/urlscan-openapi/search">urlscan.io search API documentation (search_date_limit_days)</a> - docs.urlscan.io</li>
+<li><a href="https://crt.sh/?q=sevicechannel.com">crt.sh certificate search: sevicechannel.com</a> - crt.sh</li>
+</ul>
+<p>ANY.RUN overlap, with dates. The ANY.RUN page changes between loads. As of 2026-12-12 it listed at least five of the grouped domains in one check (<code>spectrummxray</code>, <code>intalycare</code>, <code>olsongruopltds</code>, <code>iwnmweb</code>, <code>mvlegacycconstruction</code>), while my 2026-12-11 snapshot and a later re-fetch listed <code>olsongruopltds</code>, <code>blairparkerdesigns</code>, <code>intalycare</code> and <code>spectrummxray</code>. At least six distinct grouped domains have therefore appeared, so I do not claim the grouping is unreported.</p>
+<p>Data collected 2026-12-11 to 2026-12-12 (UTC): urlscan public scan records, Verisign and rdap.org RDAP, Cloudflare DNS-over-HTTPS (around 06:39 UTC on 2026-12-12) and crt.sh. Screenshots were captured between about 08:04 and 08:05 UTC on 2026-12-12.</p>
+<div class="article-end"><p class="eyebrow">Continue exploring</p><a href="/Tracepoint/blog/">Back to the research journal ↗</a></div></article></div></main><footer class="site-footer"><div><a class="brand" href="/Tracepoint/">tracepoint<span class="brand-dot">/</span></a><p>Independent notes on digital evidence.<br>Research by Itamar Hällström.</p></div><div class="footer-links"><a href="/Tracepoint/blog/">Research</a><a href="/Tracepoint/projects/">Projects</a><a href="/Tracepoint/certifications/">Certifications</a><a href="/Tracepoint/contact/">Contact</a><a href="https://github.com/itamarhall">GitHub ↗</a><a href="https://www.linkedin.com/in/itamarhallstr/">LinkedIn ↗</a></div><div class="footer-bottom"><span>© 2026 Tracepoint</span><span>Observe. Investigate. Document.</span><a href="#top">Back to top ↑</a></div></footer></body></html>

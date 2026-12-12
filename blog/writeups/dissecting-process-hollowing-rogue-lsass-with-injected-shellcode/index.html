@@ -1,210 +1,18 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dissecting Shellcode Execution in Memory | Tracepoint</title>
-<!-- No-flash theme boot - must be first -->
-<script src="/Tracepoint/js/theme-boot.js?v=4"></script>
-<link rel="stylesheet" href="/Tracepoint/css/styles.css?v=4">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<style>
-/* Additional styles for this specific page */
-.container {
-  max-width: 980px;
-  margin: 20px auto 60px;
-  padding: 0 16px;
-}
-.content {
-  background: var(--card-bg);
-  border-radius: 12px;
-  padding: 28px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-}
-h2, h3, h4 {
-  text-align: center;
-  margin-top: 60px;
-  margin-bottom: 20px;
-  position: relative;
-}
-h2::after, h3::after, h4::after {
-  content: "";
-  display: block;
-  width: 60px;
-  height: 2px;
-  background: var(--accent-purple);
-  margin: 10px auto 0;
-}
-h2 { font-size: 1.8em; }
-h3 { font-size: 1.4em; }
-h4 { font-size: 1.2em; }
-p {
-  line-height: 1.65;
-  margin: 12px 0;
-}
-ul, ol {
-  margin-left: 20px;
-  line-height: 1.65;
-}
-a {
-  color: var(--accent-purple);
-  text-decoration: none;
-  border-bottom: 1px dotted var(--accent-purple);
-}
-a:hover {
-  color: #000;
-  border-bottom-color: #000;
-}
+<!doctype html><html lang="en" id="top"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#101419"><title>Dissecting Shellcode Execution in Memory | Tracepoint</title><meta name="description" content="Following a rogue LSASS process through memory artifacts to reconstruct execution and evaluate process hollowing."><link rel="canonical" href="https://itamarhall.github.io/Tracepoint/blog/writeups/dissecting-process-hollowing-rogue-lsass-with-injected-shellcode/"><meta property="og:title" content="Dissecting Shellcode Execution in Memory"><meta property="og:description" content="Following a rogue LSASS process through memory artifacts to reconstruct execution and evaluate process hollowing."><meta property="og:type" content="article"><link rel="icon" href="/Tracepoint/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/Tracepoint/css/styles.css?v=20261212"><script src="/Tracepoint/js/main.js?v=20261212" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="header-inner"><a class="brand" href="/Tracepoint/" aria-label="Tracepoint home"><span class="brand-mark" aria-hidden="true">t<span>.</span></span>tracepoint<span class="brand-dot">/</span></a><nav aria-label="Main navigation"><a href="/Tracepoint/blog/" aria-current="page">Research</a><a href="/Tracepoint/projects/" >Projects</a><a href="/Tracepoint/about/" >About</a><a href="/Tracepoint/contact/" >Contact</a></nav><a class="header-link" href="https://github.com/itamarhall">GitHub <span aria-hidden="true">↗</span></a></div></header><main id="main"><section class="article-header"><a class="eyebrow" href="/Tracepoint/blog/">← Research journal</a><div class="metadata"><time datetime="2025-09-09">9 September 2025</time><span class="tag">Memory forensics</span><span class="tag">DFIR</span><span>19 min read</span></div><h1>Dissecting Shellcode Execution in Memory</h1><p class="lead">Following a rogue LSASS process through memory artifacts to reconstruct execution and evaluate process hollowing.</p><div class="byline"><span class="author-avatar">IH</span><span>Itamar Hällström<small>Tracepoint</small></span></div></section><div class="article-layout"><aside class="article-toc"><details open><summary>In this investigation</summary><nav aria-label="Article contents"><a href="#introduction">Introduction</a><a href="#methodology">Methodology</a><a href="#investigation">Investigation</a><a href="#system-information">System Information</a><a href="#findings">Findings</a><a href="#investigation-finding-malware-in-memory">Investigation - Finding malware in memory</a><a href="#findings-6">Findings</a><a href="#mapped-ttps-mitre-att-ck">Mapped TTPs (MITRE ATT&CK)</a><a href="#investigation-extracting-artifacts-for-disk-based-analysis">Investigation - Extracting artifacts for disk based analysis</a><a href="#investigation-poor-man-s-malware-analysis">Investigation - Poor man's malware analysis:</a><a href="#mitre-att-ck">MITRE ATT&CK</a><a href="#timelining-memprocfs">Timelining - MemProcFS:</a><a href="#closing-thoughts">Closing thoughts</a></nav></details></aside><article class="prose">
 
-.callout {
-  border: 1px dashed var(--accent-purple-border);
-  background: var(--accent-purple-light);
-  padding: 14px;
-  border-radius: 8px;
-  margin: 18px 0;
-}
-code.inline-code {
-  background: rgba(138, 43, 226, 0.1);
-  color: #e0e0e0;
-  padding: 2px 6px;
-  border-radius: 3px;
-  border: 1px solid rgba(138, 43, 226, 0.3);
-  font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.9em;
-  font-weight: 500;
-}
 
-.callout code.inline-code {
-  background: none;
-  color: var(--text-secondary);
-  border: none;
-  padding: 0;
-}
-.figure {
-  margin: 18px 0;
-  text-align: center;
-}
-.figure img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 8px;
-  border: 1px solid rgba(0,0,0,0.15);
-  box-shadow: 0 6px 18px rgba(0,0,0,0.25);
-  cursor: zoom-in;
-}
-.figure figcaption {
-  color: #222;
-  font-size: 13px;
-  margin-top: 6px;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0;
-}
-th, td {
-  border: 1px solid #e2e2f0;
-  padding: 8px 10px;
-  vertical-align: top;
-}
-th {
-  background: #f6f5fe;
-  text-align: left;
-}
-.meta-top {
-  color: #2a2a2a;
-  font-size: 14px;
-  margin-bottom: 8px;
-}
-.badge {
-  display: inline-block;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  color: #fff;
-  background: linear-gradient(135deg, #6a11cb, #2575fc);
-  margin-left: 6px;
-}
-.back {
-  margin-bottom: 14px;
-}
-.back a {
-  color: #fff;
-  border-bottom: 1px dotted #fff;
-  text-decoration: none;
-}
-.table-container { overflow-x: auto; }
-.lightbox {
-  position: fixed; inset: 0;
-  background: rgba(15,15,23,.95);
-  display: grid; place-items: center;
-  opacity: 0; visibility: hidden;
-  transition: .2s ease;
-  z-index: 9999;
-}
-.lightbox.show { opacity: 1; visibility: visible; }
-.lightbox img {
-  max-width: 92vw; max-height: 90vh;
-  object-fit: contain; border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0,0,0,.6);
-  background: #000;
-}
-.lightbox .caption {
-  color: #fff; margin-top: 10px; text-align: center; max-width: 92vw;
-  font-size: 14px; opacity: .9;
-}
-.lightbox .btn {
-  position: absolute; top: 50%; transform: translateY(-50%);
-  background: rgba(0,0,0,.5); color: #fff; border: 1px solid var(--accent-purple-border);
-  width: 42px; height: 42px; border-radius: 999px; font-size: 22px;
-  display: grid; place-items: center; cursor: pointer; user-select: none;
-}
-.lightbox .btn:hover { background: rgba(0,0,0,.75); }
-.lightbox .prev { left: 16px; }
-.lightbox .next { right: 16px; }
-.lightbox .close {
-  top: 16px; right: 16px; transform: none; width: 38px; height: 38px; font-size: 20px;
-}
-</style>
-</head>
-<body>
-<header>
-<h1>Tracepoint</h1>
-<nav>
-<a href="/Tracepoint/">Home</a>
-<a href="/Tracepoint/about/">About</a>
-<a href="/Tracepoint/blog/">Blog</a>
-<a href="/Tracepoint/projects/">Projects</a>
-<a href="/Tracepoint/certifications/">Certifications</a>
-<a href="/Tracepoint/contact/">Contact</a>
-</nav>
-</header>
-
-<!-- Theme Toggle -->
-<button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme">🌙</button>
-<div class="container">
-<div class="back"><a href="/Tracepoint/blog/writeups/">&larr; Back to Writeups</a></div>
-<div class="content">
-<div class="meta-top">
-<strong>Dissecting Shellcode Execution in Memory</strong>
-<span class="badge">DFIR</span>
-<span class="badge">Memory Forensics</span>
-</div>
-<h5>In this writeup, I walk through the forensic investigation of an infected memory image, identifying the malicious process, reconstructing its execution chain, and documenting the artifacts it left behind</h5>
 <hr>
-<h3><strong>Introduction</strong></h3>
+<h3 id="introduction"><strong>Introduction</strong></h3>
 <p>The memory image analyzed in this writeup was provided as part of the 13Cubed "Investigating Windows Memory" course and can also be found in <a href="https://www.youtube.com/watch?v=x5mGPAG41I4">this</a> Youtube video. The intent of this memory image is to display how "Process Hollowing" can be analyzed\determined using Volatility 3.</p>
 <p><strong>Goal:</strong></p>
 <p>The goal of the investigation is to determine whether or not Process hollowing was really in place, what were the affects on the host, how was it executed and what evidence did it leave in memory that we can investigate.</p>
 <hr>
-<h3><strong>Methodology</strong></h3>
+<h3 id="methodology"><strong>Methodology</strong></h3>
 <p><strong>Tools</strong>:</p>
 <p>The investigation mostly leverages <code class="inline-code">volatility3</code> to analyze and dissect the memory image.</p>
 <p>Other tools used during the investigation are  <code class="inline-code">MemProcFS + YARA</code>, for further enrichment where volatility fails, multiple <code class="inline-code">Eric Zimermman tools</code> for easier artifact analysis, <code class="inline-code">PEstudio</code> for high-level binary analysis.</p>
 <hr>
-<h3><strong>Investigation</strong></h3>
+<h3 id="investigation"><strong>Investigation</strong></h3>
 <p><strong>Basic system information</strong>:</p>
 <pre class="command-line"><code>windows.info</code></pre>
 <p>This plugin basic metadata information such as: </p>
@@ -212,13 +20,13 @@ th {
 <p><code class="inline-code">MajorOperatingSystemVersion</code> - Windows Version</p>
 <p><code class="inline-code">Major/Minor</code> - Release version.</p>
 <figure class="figure">
-<img src="./assets/windows.info.png" alt="windows.info">
+<img loading="lazy" decoding="async" src="./assets/windows.info.png" alt="windows.info">
 <figcaption>windows.info</figcaption>
 </figure>
 <p>The plugin suggests that the Windows version is Windows 10 but the <code class="inline-code">Major/Minor</code>, which are "15.26100", seem to mismatch. So we will query the registry to determine the version more accurately:</p>
 <pre class="command-line"><code>windows.registry.printkey --key "Microsoft\Windows NT\CurrentVersion" | grep -E "ProductName|ReleaseId|CurrentBuild|CurrentBuildNumber|CompositionEditionID|DisplayVersion"</code></pre>
 <figure class="figure">
-<img src="./assets/Query windows version registry.png" alt="Query windows version registry">
+<img loading="lazy" decoding="async" src="./assets/Query windows version registry.png" alt="Query windows version registry">
 <figcaption>Query windows version registry</figcaption>
 </figure>
 <p>We an conclude this is Windows 11 because of the <strong>build number</strong>:</p>
@@ -231,13 +39,13 @@ th {
 <pre><code class="sourceCode">windows.sessions</code></pre>
 <p>This plugin helps us determine the Hostname and Username:</p>
 <figure class="figure">
-<img src="./assets/windows.sessions.png" alt="windows.sessions">
+<img loading="lazy" decoding="async" src="./assets/windows.sessions.png" alt="windows.sessions">
 <figcaption>windows.sessions</figcaption>
 </figure>
 <p>Hostname: <code class="inline-code">DESKTOP-MAHIJHF</code></p>
 <p>Username: <code class="inline-code">User</code></p>
 <p>Due to some corruptions in the memory - I was not able to get the local IP address at this stage.</p>
-<h3>System Information</h3>
+<h3 id="system-information">System Information</h3>
 <div class="callout"><ul>
 <li><strong>OS Version</strong>: <code class="inline-code">Windows 11</code></li>
 <li><strong>System Time (at capture)</strong>: <code class="inline-code">2025-01-27 02:31:50 (UTC)</code></li>
@@ -261,33 +69,33 @@ th {
 <pre class="command-line"><code>windows.pslist | grep -i svchost</code></pre>
 <p>As we can see, all of the <code class="inline-code">svchost.exe</code> instances share the same <code class="inline-code">PPID - 772</code>:</p>
 <figure class="figure">
-<img src="./assets/svchost emum.png" alt="svchost emum">
+<img loading="lazy" decoding="async" src="./assets/svchost emum.png" alt="svchost emum">
 <figcaption>svchost emum</figcaption>
 </figure>
 <p>Enumerating <code class="inline-code">PID 772</code>: </p>
 <pre><code class="sourceCode">windows.pslist | grep 772 | grep -i services</code></pre>
 <p>As expected <code class="inline-code">PID 772</code> algins with <code class="inline-code">services.exe</code></p>
 <figure class="figure">
-<img src="./assets/services pid enum.png" alt="services pid enum">
+<img loading="lazy" decoding="async" src="./assets/services pid enum.png" alt="services pid enum">
 <figcaption>services pid enum</figcaption>
 </figure>
 <p>With the <code class="inline-code">svchost.exe</code> instances deemed benign, attention shifts to other processes. <code class="inline-code">windows.pslist</code> shows <strong>two <code class="inline-code">lsass.exe</code> processes</strong>, a clear red flag since only one should exist, and it must always be a child of <code class="inline-code">wininit.exe</code>.</p>
 <pre><code class="sourceCode">windows.pslist | grep -i lsass.exe</code></pre>
 <figure class="figure">
-<img src="./assets/lsass.exe enum.png" alt="lsass.exe enum">
+<img loading="lazy" decoding="async" src="./assets/lsass.exe enum.png" alt="lsass.exe enum">
 <figcaption>lsass.exe enum</figcaption>
 </figure>
 <p>The suspicious process is likely <code class="inline-code">PID 12028</code>. Since <code class="inline-code">wininit.exe</code> starts early in the boot process-and <code class="inline-code">lsass.exe</code> should follow right after-seeing an <code class="inline-code">lsass.exe</code> with a high PID like <code class="inline-code">12028</code> and a parent of <code class="inline-code">11872</code> strongly suggests it’s malicious.</p>
 <p>But we can also easily verify this:</p>
 <pre><code class="sourceCode">windows.pslist | grep 628</code></pre>
 <figure class="figure">
-<img src="./assets/PID 628.png" alt="PID 628">
+<img loading="lazy" decoding="async" src="./assets/PID 628.png" alt="PID 628">
 <figcaption>PID 628</figcaption>
 </figure>
 <p><code class="inline-code">PID 628</code> is <code class="inline-code">wininit.exe</code>, spawning <code class="inline-code">lsass.exe (792)</code> and <code class="inline-code">services.exe</code>.</p>
 <p>Using <code class="inline-code">windows.pstree</code> (exported to a .txt for readability) </p>
 <figure class="figure">
-<img src="./assets/pstree output.png" alt="pstree output">
+<img loading="lazy" decoding="async" src="./assets/pstree output.png" alt="pstree output">
 <figcaption>pstree output</figcaption>
 </figure>
 <p>the rogue <code class="inline-code">lsass.exe (PID 12028)</code> is shown spawning <code class="inline-code">cmd.exe (PID 12088)</code>, which in turn launches <code class="inline-code">systeminfo.exe (PID 5240)</code> and <code class="inline-code">conhost.exe (PID 12100)</code>. <strong>Legitimate LSASS never spawns child processes</strong>, so this parent-child chain confirms the second <code class="inline-code">lsass.exe</code> is tampered/malicious.</p>
@@ -300,10 +108,10 @@ th {
 windows.netstat</code></pre>
 <p>Both of these plugins provide network data, local and remote IPs, ports and associated process but for this memory image the data seems to be unavailable, we do get the local IP address but the remote IP addresses are blank:</p>
 <figure class="figure">
-<img src="./assets/network details.png" alt="network details">
+<img loading="lazy" decoding="async" src="./assets/network details.png" alt="network details">
 <figcaption>network details</figcaption>
 </figure>
-<h3>Findings</h3>
+<h3 id="findings">Findings</h3>
 <div class="callout"><ul>
 <li><strong>Suspicious Processes</strong></li>
 <li><code class="inline-code">12028 - lsass.exe</code></li>
@@ -314,13 +122,13 @@ windows.netstat</code></pre>
 <li><code class="inline-code">192.168.0.165</code></li>
 </ul></div>
 <hr>
-<h3><strong>Investigation - Finding malware in memory</strong></h3>
+<h3 id="investigation-finding-malware-in-memory"><strong>Investigation - Finding malware in memory</strong></h3>
 <p>Now that suspicious activity and related processes have been identified, the next step is to dig deeper. Given the evidence, the primary focus will be on the anomalous <code class="inline-code">lsass.exe</code>, which is likely at the core of this compromise.</p>
 <p><strong>Investigating handles - <code class="inline-code">lsass.exe</code>:</strong></p>
 <p><code class="inline-code">windows.handles</code> lists the handles each process has open (files, registry keys, mutexes, events, named pipes, etc.), Which gives us evidence that reveal what a process is interacting with.</p>
 <pre><code class="sourceCode">windows.handles --pid 12028</code></pre>
 <figure class="figure">
-<img src="./assets/lsass.exe handles.png" alt="lsass.exe handles">
+<img loading="lazy" decoding="async" src="./assets/lsass.exe handles.png" alt="lsass.exe handles">
 <figcaption>lsass.exe handles</figcaption>
 </figure>
 <ul>
@@ -332,7 +140,7 @@ windows.netstat</code></pre>
 <p><strong>Investigating handles - <code class="inline-code">cmd.exe</code>:</strong></p>
 <pre><code class="sourceCode">windows.handles --pid 12088</code></pre>
 <figure class="figure">
-<img src="./assets/cmd.exe handles.png" alt="cmd.exe handles">
+<img loading="lazy" decoding="async" src="./assets/cmd.exe handles.png" alt="cmd.exe handles">
 <figcaption>cmd.exe handles</figcaption>
 </figure>
 <ul>
@@ -345,7 +153,7 @@ windows.netstat</code></pre>
 <p><code class="inline-code">lsass.exe - PID 12028</code></p>
 <pre><code class="sourceCode">windows.ldrmodules --pid 12028</code></pre>
 <figure class="figure">
-<img src="./assets/lsass.exe ldrmodules enum.png" alt="lsass.exe ldrmodules enum">
+<img loading="lazy" decoding="async" src="./assets/lsass.exe ldrmodules enum.png" alt="lsass.exe ldrmodules enum">
 <figcaption>lsass.exe ldrmodules enum</figcaption>
 </figure>
 <p>In <code class="inline-code">lsass.exe</code>, the module at <code class="inline-code">0x140000000</code> is absent from all PEB lists and has no mapped path, strongly indicating memory-resident injected code (manual mapping/reflective injection).</p>
@@ -354,31 +162,31 @@ windows.netstat</code></pre>
 <p><code class="inline-code">lsass.exe - PID 12028</code></p>
 <pre class="cyber"><code class="sourceCode">windows.malfind --pid 12028</code></pre>
 <figure class="figure">
-<img src="./assets/lsass.exe malfind.png" alt="lsass.exe malfind">
+<img loading="lazy" decoding="async" src="./assets/lsass.exe malfind.png" alt="lsass.exe malfind">
 <figcaption>lsass.exe malfind</figcaption>
 </figure>
 <p>In <code class="inline-code">lsass.exe</code>, <code class="inline-code">malfind</code> reveals an RWX memory region (<code class="inline-code">0x140000000-0x140004fff</code>) containing an <code class="inline-code">MZ</code> header with no backing file, confirming a reflectively injected PE. The region is marked <code class="inline-code">PAGE_EXECUTE_READWRITE</code>, a highly suspicious protection flag since legitimate modules are rarely loaded with both write and execute permissions - a strong indicator of malicious code injection.</p>
 <p><strong><code class="inline-code">windows.procsentinel</code></strong> is a fairly new plugin that scans processes for anomalies such as hollowing, injected code, suspicious RWX regions, or duplicate singleton processes (like multiple <code class="inline-code">lsass.exe</code>). It also dumps suspicious memory regions for deeper analysis.</p>
 <pre><code class="sourceCode">windows.procsentinel</code></pre>
 <figure class="figure">
-<img src="./assets/procsentinel.png" alt="procsentinel">
+<img loading="lazy" decoding="async" src="./assets/procsentinel.png" alt="procsentinel">
 <figcaption>procsentinel</figcaption>
 </figure>
 <p><code class="inline-code">windows.procsentinel</code> flags both a duplicate <code class="inline-code">lsass.exe</code> (singleton anomaly) and an RWX memory region with an MZ header, aligning with ATT&amp;CK T1036 (Masquerading) and T1055 (Process Injection), confirming malicious tampering.</p>
 <p>Before wrapping up this section, we know that both <code class="inline-code">lsass.exe</code> and <code class="inline-code">cmd.exe</code> interacted with the <code class="inline-code">Downloads</code> directory - making it a natural pivot point. We can use <code class="inline-code">windows.filescan</code> to quickly check for suspicious files:</p>
 <pre><code class="sourceCode">windows.filescan | grep \Downloads</code></pre>
 <figure class="figure">
-<img src="./assets/filescan downloads.png" alt="filescan downloads">
+<img loading="lazy" decoding="async" src="./assets/filescan downloads.png" alt="filescan downloads">
 <figcaption>filescan downloads</figcaption>
 </figure>
 <p>The results reveal a file named <strong><code class="inline-code">invoice.pdf.exe</code></strong> in the <code class="inline-code">Downloads</code> folder - a classic <strong>masquerading technique</strong> where a malicious executable disguises itself as a benign document.</p>
-<h3>Findings</h3>
+<h3 id="findings-6">Findings</h3>
 <div class="callout"><ul>
 <li><strong>Rogue <code class="inline-code">lsass.exe</code> (PID 12028)</strong> - duplicate singleton with a reflectively injected PE (<code class="inline-code">RWX</code> region, MZ header, no mapped path).</li>
 <li><strong><code class="inline-code">cmd.exe</code> (PID 12088)</strong> - spawned as a child of the rogue LSASS, interacting with the <code class="inline-code">Downloads</code> directory.</li>
 <li><strong>Suspicious file <code class="inline-code">invoice.pdf.exe</code></strong> - discovered in <code class="inline-code">Downloads</code>, posing as a document to evade detection.</li>
 </ul></div>
-<h3>Mapped TTPs (MITRE ATT&amp;CK)</h3>
+<h3 id="mapped-ttps-mitre-att-ck">Mapped TTPs (MITRE ATT&amp;CK)</h3>
 
 <div class="callout">
   <ul>
@@ -397,7 +205,7 @@ windows.netstat</code></pre>
     <li><strong>Command and Scripting Interpreter (T1059)</strong> - attacker use of <code class="inline-code">cmd.exe</code>.</li>
   </ul>
 </div>
-<h3><strong>Investigation - Extracting artifacts for disk based analysis</strong></h3>
+<h3 id="investigation-extracting-artifacts-for-disk-based-analysis"><strong>Investigation - Extracting artifacts for disk based analysis</strong></h3>
 <p>Now that we have solid evidence of malicious activity, including processes and files present in the memory image we can pivot to a more traditional disk based forensics by extracting several artifacts:</p>
 <ul>
 <li><strong>ShimCache (AppCompatCache)</strong> - treat as <strong>evidence of presence</strong>, not reliable proof of execution. Use it mainly to show a file existed (with rare exceptions <a href="https://www.youtube.com/watch?v=DsqKIVcfA90">1</a>, <a href="https://github.com/EricZimmerman/AppCompatCacheParser/issues/6">2</a>). Even if the SYSTEM hive can’t be exported, Volatility 3’s <code class="inline-code">windows.shimcache</code> can parse it from memory. Note limitations and corroborate with Amcache/PCA/Prefetch.</li>
@@ -410,7 +218,7 @@ windows.netstat</code></pre>
 <p><strong>Shimcache:</strong></p>
 <pre><code class="sourceCode">windows.shimcachemem</code></pre>
 <figure class="figure">
-<img src="./assets/shimcachemem.png" alt="shimcachemem">
+<img loading="lazy" decoding="async" src="./assets/shimcachemem.png" alt="shimcachemem">
 <figcaption>shimcachemem</figcaption>
 </figure>
 <p>Note that the timestamps are <strong>Last Modified</strong> - they do not indicate execution time. Entries higher in the list were shimmed more recently.</p>
@@ -420,31 +228,31 @@ windows.netstat</code></pre>
 <p>The remaining hits - <code class="inline-code">invoice.pdf.exe</code>, <code class="inline-code">conhost.exe</code> (spawned by <code class="inline-code">cmd.exe</code> but <code class="inline-code">cmd.exe</code> itself is absent here), <code class="inline-code">whoami.exe</code>, and <code class="inline-code">systeminfo.exe</code> - align with earlier findings and further corroborate the activity.</p>
 <p><strong>Amcache:</strong></p>
 <figure class="figure">
-<img src="./assets/Amcachehve.png" alt="Amcachehve">
+<img loading="lazy" decoding="async" src="./assets/Amcachehve.png" alt="Amcachehve">
 <figcaption>Amcachehve</figcaption>
 </figure>
 <p>I exported <strong>AmCache.hve</strong> and parsed it in <strong>RegistryExplorer</strong>. AmCache helps build an execution timeline (e.g., <code class="inline-code">LastRunTime</code>) and records file metadata, including <strong>SHA1</strong>. Critically, it shows <strong><code class="inline-code">invoice.pdf.exe</code></strong> with <strong>SHA1</strong>:  </p>
 <p>"<code class="inline-code">f0780bcf35ef2324769d29778010f74ee76a32b9</code>".</p>
 <p><strong>PCA:</strong></p>
 <figure class="figure">
-<img src="./assets/PCA evidence.png" alt="PCA evidence">
+<img loading="lazy" decoding="async" src="./assets/PCA evidence.png" alt="PCA evidence">
 <figcaption>PCA evidence</figcaption>
 </figure>
 <p>Located at <code class="inline-code">C:\Windows\appcompat\pca\PcaAppLaunchDic.txt</code>, this artifact gives us another evidence that <code class="inline-code">invoice.pdf.exe</code> was indeed executed</p>
 <p><strong>Prefetch:</strong></p>
 <figure class="figure">
-<img src="./assets/prefetch.png" alt="prefetch">
+<img loading="lazy" decoding="async" src="./assets/prefetch.png" alt="prefetch">
 <figcaption>prefetch</figcaption>
 </figure>
 <p><strong>Prefetch</strong> confirms execution of <code class="inline-code">whoami.exe</code> and <code class="inline-code">ipconfig.exe</code> (<code class="inline-code">WHOAMI.EXE-9D378AFE.pf</code>, <code class="inline-code">IPCONFIG.EXE-BFEC2AD0.pf</code> - likely used for reconnaissance). As well as the other indicators we observed before. While Prefetch doesn’t record parentage, the <code class="inline-code">Date Modified</code> timestamps align with the <code class="inline-code">cmd.exe</code> spawned by the rogue <code class="inline-code">lsass.exe</code>, making it the likely launcher.</p>
 <p><strong>Event logs (EVTX)</strong></p>
 <p>I found little of value in most EVTX due to corruption/lack of signal, but <strong>Windows Defender (Operational)</strong> provided clear evidence:</p>
 <figure class="figure">
-<img src="./assets/defender exclusion.png" alt="defender exclusion">
+<img loading="lazy" decoding="async" src="./assets/defender exclusion.png" alt="defender exclusion">
 <figcaption>defender exclusion</figcaption>
 </figure>
 <figure class="figure">
-<img src="./assets/defender real time protection.png" alt="defender real time protection">
+<img loading="lazy" decoding="async" src="./assets/defender real time protection.png" alt="defender real time protection">
 <figcaption>defender real time protection</figcaption>
 </figure>
 <ul>
@@ -453,12 +261,12 @@ windows.netstat</code></pre>
 </ul>
 <p>These actions significantly reduce detection on the host and likely enabled execution from <code class="inline-code">Downloads</code> without interception.  </p>
 <p><strong>MITRE ATT&amp;CK</strong>: <strong>T1562.001 - Impair Defenses (Disable or Modify Tools)</strong>.</p>
-<h3>Investigation - Poor man's malware analysis:</h3>
+<h3 id="investigation-poor-man-s-malware-analysis">Investigation - Poor man's malware analysis:</h3>
 <p>This section uses basic triage tools-<strong>PEStudio</strong>, <strong>strings</strong>, and <strong>MemProcFS</strong> (for running Elastic YARA).</p>
 <p>Target: <code class="inline-code">svchost.exe</code> at <code class="inline-code">C:\Users\User\AppData\Local\Temp\</code></p>
 <p><strong>PEStudio - basic info</strong>  </p>
 <figure class="figure">
-<img src="./assets/PEStudio basic.png" alt="PEStudio basic">
+<img loading="lazy" decoding="async" src="./assets/PEStudio basic.png" alt="PEStudio basic">
 <figcaption>PEStudio basic</figcaption>
 </figure>
 <ul>
@@ -467,7 +275,7 @@ windows.netstat</code></pre>
 </ul>
 <p><strong>PEStudio - flagged imports</strong>  </p>
 <figure class="figure">
-<img src="./assets/PEStudio imports.png" alt="PEStudio imports">
+<img loading="lazy" decoding="async" src="./assets/PEStudio imports.png" alt="PEStudio imports">
 <figcaption>PEStudio imports</figcaption>
 </figure>
 <p>Seven imports consistent with a hollowing/remote-injection toolchain:</p>
@@ -482,11 +290,11 @@ WriteProcessMemory</code></pre>
 <p>Given the confirmed memory-resident injection in LSASS and the abnormal Temp path, this import set strongly corroborates a <strong>process hollowing / remote injection</strong> utility. Imports alone show capability, but together with the RWX+MZ region and prior artifacts, confidence is high that this <code class="inline-code">svchost.exe</code> is malicious.</p>
 <p><strong>Strings</strong>  </p>
 <figure class="figure">
-<img src="./assets/svchost.exe injecting.png" alt="svchost.exe injecting">
+<img loading="lazy" decoding="async" src="./assets/svchost.exe injecting.png" alt="svchost.exe injecting">
 <figcaption>svchost.exe injecting</figcaption>
 </figure>
 <figure class="figure">
-<img src="./assets/svchost hollowing.png" alt="svchost hollowing">
+<img loading="lazy" decoding="async" src="./assets/svchost hollowing.png" alt="svchost hollowing">
 <figcaption>svchost hollowing</figcaption>
 </figure>
 <p>Strings and imports together narrate a textbook RunPE/process-hollowing sequence: a benign host is created with its primary thread suspended (<code class="inline-code">CreateProcess</code>), remote memory is reserved in the target (<code class="inline-code">VirtualAllocEx</code>), the payload's PE headers and sections are written in (<code class="inline-code">WriteProcessMemory</code>), the thread context is redirected to the payload entry point (<code class="inline-code">GetThreadContext</code>/<code class="inline-code">SetThreadContext</code>), and execution is handed off by resuming the thread (<code class="inline-code">ResumeThread</code>)-a flow squarely consistent with <strong>MITRE ATT&amp;CK T1055.012 (Process Hollowing)</strong>.</p>
@@ -494,7 +302,7 @@ WriteProcessMemory</code></pre>
 <p>Target: <code class="inline-code">invoice.pdf.exe</code> at <code class="inline-code">C:\Users\User\Downloads\</code></p>
 <p><strong>PEStudio - basic info</strong>  </p>
 <figure class="figure">
-<img src="./assets/invoice pestuio basic.png" alt="invoice pestuio basic">
+<img loading="lazy" decoding="async" src="./assets/invoice pestuio basic.png" alt="invoice pestuio basic">
 <figcaption>invoice pestuio basic</figcaption>
 </figure>
 <ul>
@@ -505,7 +313,7 @@ WriteProcessMemory</code></pre>
 </ul>
 <p><strong>PEStudio - flagged imports</strong>  </p>
 <figure class="figure">
-<img src="./assets/invoice pestuio imports.png" alt="invoice pestuio imports">
+<img loading="lazy" decoding="async" src="./assets/invoice pestuio imports.png" alt="invoice pestuio imports">
 <figcaption>invoice pestuio imports</figcaption>
 </figure>
 <ul>
@@ -516,7 +324,7 @@ WriteProcessMemory</code></pre>
 </ul>
 <p><strong>Strings</strong>  </p>
 <figure class="figure">
-<img src="./assets/invoice strings.png" alt="invoice strings">
+<img loading="lazy" decoding="async" src="./assets/invoice strings.png" alt="invoice strings">
 <figcaption>invoice strings</figcaption>
 </figure>
 <ul>
@@ -531,7 +339,7 @@ WriteProcessMemory</code></pre>
 </ul>
 <p><strong>Assessment</strong>  </p>
 <p>Imports and strings together indicate a <strong>Go-based loader</strong> designed to <strong>stage and inject code</strong> (hollowing/reflective injection). The developer path string ties the sample to a Windows build environment under the account <strong>Mike</strong>.</p>
-<h4><code class="inline-code">invoice.pdf.exe</code> - <code class="inline-code">svchost.exe</code> relationship:</h4>
+<h4 id="invoice-pdf-exe-svchost-exe-relationship"><code class="inline-code">invoice.pdf.exe</code> - <code class="inline-code">svchost.exe</code> relationship:</h4>
 <p><strong>Actor (controller/launcher) - <code class="inline-code">invoice.pdf.exe</code></strong>  </p>
 <p>Masquerading loader executed by the user.  </p>
 <p>Orchestrates the attack by launching the next-stage tool.</p>
@@ -546,7 +354,7 @@ WriteProcessMemory</code></pre>
 <p>Elastic YARA scanning of the injected VAD in <strong>LSASS (PID 12028)</strong> at <strong>0x0000000140000000</strong> produced three hits: <strong>Windows_Trojan_Metasploit_7bc0f998</strong>, <strong>Windows_Trojan_Metasploit_c9773203</strong>, and <strong>Windows_Trojan_Metasploit_91bc5d7d</strong>. These rules match the canonical x64 API-hashing/resolver stub used by Metasploit and derivatives. The matched bytes reference <strong>ws2_32</strong> and include the inline IPv4 connect tuple <strong>02 00 0d 3d c0 a8 00 9d</strong>, which decodes to <strong>AF_INET, 192.168.0.157:3389</strong>. All hits fall within the same <strong>unmapped RWX region with an MZ header</strong> previously identified by <code class="inline-code">malfind</code>, <strong>confirming a hollowed <code class="inline-code">lsass.exe</code> hosting network-capable shellcode</strong>.</p>
 <pre><code class="sourceCode">Match Index:  0
 Rule:         Windows_Trojan_Metasploit_7bc0f998
-Tags:         
+Tags:
 Author:       Elastic Security
 Id:           7bc0f998-7014-4883-8a56-d5ee00c15aed
 Fingerprint:  fdb5c665503f07b2fc1ed7e4e688295e1222a500bfb68418661db60c8e75e835
@@ -560,7 +368,7 @@ Scan_context: file, memory
 License:      Elastic License v2
 Os:           windows
 Memory Type:  Virtual Memory (VAD)
-Memory Tag:   
+Memory Tag:
 Base Address: 0x0000000140000000
 PID:          12028
 Process Name: lsass.exe
@@ -586,7 +394,7 @@ Matches:
 
 Match Index:  1
 Rule:         Windows_Trojan_Metasploit_c9773203
-Tags:         
+Tags:
 Author:       Elastic Security
 Id:           c9773203-6d1e-4246-a1e0-314217e0207a
 Fingerprint:  afde93eeb14b4d0c182f475a22430f101394938868741ffa06445e478b6ece36
@@ -601,7 +409,7 @@ Scan_context: file, memory
 License:      Elastic License v2
 Os:           windows
 Memory Type:  Virtual Memory (VAD)
-Memory Tag:   
+Memory Tag:
 Base Address: 0x0000000140000000
 PID:          12028
 Process Name: lsass.exe
@@ -627,7 +435,7 @@ Matches:
 
 Match Index:  2
 Rule:         Windows_Trojan_Metasploit_91bc5d7d
-Tags:         
+Tags:
 Author:       Elastic Security
 Id:           91bc5d7d-31e3-4c02-82b3-a685194981f3
 Fingerprint:  8848a3de66a25dd98278761a7953f31b7995e48621dec258f3d92bd91a4a3aa3
@@ -641,7 +449,7 @@ Scan_context: file, memory
 License:      Elastic License v2
 Os:           windows
 Memory Type:  Virtual Memory (VAD)
-Memory Tag:   
+Memory Tag:
 Base Address: 0x0000000140000000
 PID:          12028
 Process Name: lsass.exe
@@ -669,11 +477,11 @@ Matches:
 <p><strong>Assessment:</strong> The YARA matches, their location inside the injected VAD, and the embedded network parameters indicate <strong>Metasploit-style payload behavior</strong> running within a <strong>process-hollowed LSASS</strong>, corroborating earlier <code class="inline-code">ldrmodules</code> and <code class="inline-code">malfind</code> findings.</p>
 <p>Although Volatility 3 (<code class="inline-code">windows.netstat</code>, <code class="inline-code">windows.netscan</code>) did not yield networking artifacts, <strong>MemProcFS</strong> recovered the missing evidence and reconstructed the connection details:  </p>
 <figure class="figure">
-<img src="./assets/lsass RDP.png" alt="lsass RDP">
+<img loading="lazy" decoding="async" src="./assets/lsass RDP.png" alt="lsass RDP">
 <figcaption>lsass RDP</figcaption>
 </figure>
 <p><strong>Result:</strong> <code class="inline-code">lsass.exe</code> connected to <strong>192.168.0.157:3389</strong> at <strong>2025-01-27 02:30:55 UTC</strong>-exactly what we’d expect given the Elastic YARA hits on the injected VAD (Metasploit-style connect stub).</p>
-<h3>MITRE ATT&amp;CK</h3>
+<h3 id="mitre-att-ck">MITRE ATT&amp;CK</h3>
 
 <div class="callout">
   <ul>
@@ -691,23 +499,23 @@ Matches:
 </div>
 
 <hr>
-<h3>Timelining - MemProcFS:</h3>
+<h3 id="timelining-memprocfs">Timelining - MemProcFS:</h3>
 <p>MemProcFS exports multiple timeline CSVs (e.g., <strong>NTFS</strong>, <strong>Processes</strong>, <strong>Network</strong>). By normalizing to UTC and merging these files, we can build a single, ordered chronology of the threat actor’s activity and correlate file events, process launches, and connections into one coherent timeline.</p>
 <p><code class="inline-code">invoice.pdf.exe</code></p>
 <figure class="figure">
-<img src="./assets/invoice timeline.png" alt="invoice timeline">
+<img loading="lazy" decoding="async" src="./assets/invoice timeline.png" alt="invoice timeline">
 <figcaption>invoice timeline</figcaption>
 </figure>
 <p><code class="inline-code">invoice.pdf.exe</code> was <strong>created at 2025-01-27 01:34:28 UTC</strong> and <strong>executed at ~2025-01-27 02:30:49 UTC</strong>. This is corroborated by the Prefetch artifact (<code class="inline-code">INVOICE.PDF.EXE-*.pf</code>) being created <strong>within 0-10 seconds of first run</strong> _(7 seconds here, at 02:30:56 UTC)_, and by the NTFS <strong>MOD</strong> event (<code class="inline-code">M</code> in <strong>MACB</strong>) at <strong>02:30:49 UTC</strong>, which reflects metadata updates occurring at execution time.</p>
 <p><code class="inline-code">svchost.exe</code></p>
 <figure class="figure">
-<img src="./assets/svchost timeline.png" alt="svchost timeline">
+<img loading="lazy" decoding="async" src="./assets/svchost timeline.png" alt="svchost timeline">
 <figcaption>svchost timeline</figcaption>
 </figure>
 <p><code class="inline-code">C:\Users\User\AppData\Local\Temp\svchost.exe</code> was <strong>created at 2025-01-27 02:30:52 UTC</strong>, showed an <strong>NTFS MOD (M in MACB) at 02:30:53 UTC</strong>, and its Prefetch file <code class="inline-code">SVCHOST.EXE-8FEEB679.pf</code> was <strong>created at 02:30:55 UTC</strong>. Prefetch is generated within ~0-10 seconds of first run, so these artifacts indicate <strong>execution around 02:30:53-02:30:55 UTC</strong>.</p>
 <p><code class="inline-code">Processes timeline:</code></p>
 <figure class="figure">
-<img src="./assets/Process timeline.png" alt="Process timeline">
+<img loading="lazy" decoding="async" src="./assets/Process timeline.png" alt="Process timeline">
 <figcaption>Process timeline</figcaption>
 </figure>
 <ul>
@@ -723,7 +531,7 @@ Matches:
 </ul>
 <p>Timelines table:</p>
 <div class="table-container">
-<table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
 <thead><tr><th>Time (UTC)</th><th>Source</th><th>Artifact/Event</th><th>Details</th><th>MITRE ATT&amp;CK</th></tr></thead>
 <tbody>
 <tr><td>---</td><td>---</td><td>---</td><td>---</td><td>---</td></tr>
@@ -741,10 +549,10 @@ Matches:
 <tr><td><strong>2025-01-27 02:30:56</strong></td><td>Prefetch</td><td><code class="inline-code">invoice.pdf.exe</code> Prefetch created</td><td><code class="inline-code">INVOICE.PDF.EXE-*.pf</code></td></tr>
 <tr><td><strong>2025-01-27 02:31:50</strong></td><td>Memory capture</td><td>System time at capture</td><td>Anchor</td></tr>
 <tr><td><strong>2025-01-27 02:31:54</strong></td><td>Processes</td><td><code class="inline-code">systeminfo.exe</code> started (child of <code class="inline-code">cmd.exe</code>)</td><td><code class="inline-code">PID 5240</code> from <code class="inline-code">PID 12088</code>; exits at 02:32:04</td><td>T1059</td></tr>
-</tbody></table>
+</tbody></table></div>
 </div>
 <hr>
-<h3>Closing thoughts</h3>
+<h3 id="closing-thoughts">Closing thoughts</h3>
 <p>This intrusion is well supported by the memory image. <strong>Defender was weakened before execution</strong> (Downloads exclusion at 2025-01-27 02:27:18 UTC and Real-Time Protection disabled at 02:27:51 UTC), creating space for the payload to run with minimal friction. <strong><code class="inline-code">invoice.pdf.exe</code></strong> then executed from Downloads at ~02:30:49 UTC, a masqueraded dropper confirmed by Amcache and Prefetch. Its imports and strings show a Go-based loader capable of thread/context manipulation and memory staging.</p>
 <p>Within seconds, a fake <strong><code class="inline-code">svchost.exe</code></strong> appeared in <code class="inline-code">AppData\Local\Temp</code> (created 02:30:52, Prefetch 02:30:55), whose imports and strings describe a hollowing workflow (create suspended, allocate, write PE, set entry, resume). <strong>A second <code class="inline-code">lsass.exe</code> (PID 12028)</strong> then surfaced at 02:30:54 UTC. Memory triage (<code class="inline-code">ldrmodules</code>, <code class="inline-code">malfind</code>, <code class="inline-code">procsentinel</code>) identified an <strong>unmapped RWX region with an MZ header</strong> at 0x140000000 inside that LSASS instance, which Elastic YARA matched to <strong>Metasploit-style block_api/API hashing shellcode</strong>. The process graph showed <strong><code class="inline-code">lsass.exe → cmd.exe → conhost.exe/systeminfo.exe</code></strong>, consistent with hands-on activity, and <strong>MemProcFS</strong> recovered the missing network evidence: <strong><code class="inline-code">lsass.exe</code> connecting to 192.168.0.157:3389 at 02:30:55 UTC</strong>. Even though <code class="inline-code">pslist/psscan</code> did not retain short-lived launcher artifacts, the combined evidence chain is coherent and mutually reinforcing.</p>
 <p><strong>Assessment:</strong> A user-executed, masqueraded dropper staged a Temp <code class="inline-code">svchost.exe</code> injector that <strong>hollowed a rogue <code class="inline-code">lsass.exe</code></strong> and ran <strong>Metasploit-style shellcode</strong> within it, followed by RDP activity and interactive commands. Confidence is high given the convergence of Prefetch/Amcache, Defender Operational logs, process timelines, injected VAD characteristics, YARA hits, and reconstructed network telemetry.</p>
@@ -759,7 +567,7 @@ Matches:
 </ul>
 <p><strong>IOCs</strong></p>
 
-<table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
   <thead>
     <tr><th>Type</th><th>Value</th><th>Artifact</th></tr>
   </thead>
@@ -785,81 +593,6 @@ Matches:
       <td>RDP destination (3389)</td>
     </tr>
   </tbody>
-</table>
+</table></div>
 
-</div>
-<footer>
-  <p>&copy; 2025 Tracepoint — Created by Itamar Hällström</p>
-  <div class="social-links" style="margin-top: 1rem;">
-    <a href="https://github.com/itamarhall" target="_blank" rel="noopener" style="margin: 0 1rem;">GitHub</a>
-    <a href="https://www.linkedin.com/in/itamarhallstr/" target="_blank" rel="noopener" style="margin: 0 1rem;">LinkedIn</a>
-    <a href="mailto:itamarhallstr@gmail.com" style="margin: 0 1rem;">Email</a>
-  </div>
-</footer>
-</div>
-<div id="lightbox" class="lightbox" aria-hidden="true">
-  <button class="btn close" aria-label="Close">&times;</button>
-  <button class="btn prev"  aria-label="Previous">&#10094;</button>
-  <img id="lb-img" alt="">
-  <div id="lb-cap" class="caption"></div>
-  <button class="btn next"  aria-label="Next">&#10095;</button>
-</div>
-
-<script>
-(() => {
-  const figs = Array.from(document.querySelectorAll('.figure'));
-  const imgs = figs.map(f => f.querySelector('img')).filter(Boolean);
-
-  // Optional: give a higher-res source via data-full="path/to/big.png"
-  // Otherwise the current src is used.
-  const lb   = document.getElementById('lightbox');
-  const lbi  = document.getElementById('lb-img');
-  const lbc  = document.getElementById('lb-cap');
-  const btnPrev = lb.querySelector('.prev');
-  const btnNext = lb.querySelector('.next');
-  const btnClose= lb.querySelector('.close');
-
-  let i = 0;
-  const show = (idx) => {
-    i = (idx + imgs.length) % imgs.length;
-    const img = imgs[i];
-    lbi.src = img.dataset.full || img.src;
-    lbi.alt = img.alt || '';
-    const capEl = figs[i].querySelector('figcaption');
-    lbc.textContent = capEl ? capEl.textContent : '';
-    lb.classList.add('show');
-    lb.setAttribute('aria-hidden','false');
-  };
-  const close = () => {
-    lb.classList.remove('show');
-    lb.setAttribute('aria-hidden','true');
-    // Prevent stale large images from consuming memory when closed
-    setTimeout(() => { lbi.removeAttribute('src'); }, 200);
-  };
-
-  imgs.forEach((img, idx) => {
-    img.addEventListener('click', () => show(idx));
-  });
-
-  btnPrev.addEventListener('click', (e) => { e.stopPropagation(); show(i-1); });
-  btnNext.addEventListener('click', (e) => { e.stopPropagation(); show(i+1); });
-  btnClose.addEventListener('click', (e) => { e.stopPropagation(); close(); });
-
-  // Click outside image closes
-  lb.addEventListener('click', (e) => { if (e.target === lb) close(); });
-
-  // Keyboard controls
-  window.addEventListener('keydown', (e) => {
-    if (!lb.classList.contains('show')) return;
-    if (e.key === 'Escape') close();
-    if (e.key === 'ArrowRight') show(i+1);
-    if (e.key === 'ArrowLeft')  show(i-1);
-  });
-})();
-
-
-</script>
-<script src="/Tracepoint/js/theme.js?v=4"></script>
-<script src="/Tracepoint/js/main.js?v=4"></script>
-</body>
-</html>
+<div class="article-end"><p class="eyebrow">Continue exploring</p><a href="/Tracepoint/blog/">Back to the research journal ↗</a></div></article></div></main><footer class="site-footer"><div><a class="brand" href="/Tracepoint/">tracepoint<span class="brand-dot">/</span></a><p>Independent notes on digital evidence.<br>Research by Itamar Hällström.</p></div><div class="footer-links"><a href="/Tracepoint/blog/">Research</a><a href="/Tracepoint/projects/">Projects</a><a href="/Tracepoint/certifications/">Certifications</a><a href="/Tracepoint/contact/">Contact</a><a href="https://github.com/itamarhall">GitHub ↗</a><a href="https://www.linkedin.com/in/itamarhallstr/">LinkedIn ↗</a></div><div class="footer-bottom"><span>© 2026 Tracepoint</span><span>Observe. Investigate. Document.</span><a href="#top">Back to top ↑</a></div></footer></body></html>

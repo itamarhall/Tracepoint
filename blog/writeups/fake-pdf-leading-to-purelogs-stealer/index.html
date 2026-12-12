@@ -1,307 +1,5 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fake PDF Leading to PureLogs Stealer - A Multi-Stage VBScript Loader Analysis | Tracepoint</title>
-<!-- No-flash theme boot - must be first -->
-<script src="/Tracepoint/js/theme-boot.js?v=4"></script>
-<link rel="stylesheet" href="/Tracepoint/css/styles.css?v=4">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<style>
-/* Additional styles for this specific page */
-.container {
-  max-width: 980px;
-  margin: 20px auto 60px;
-  padding: 0 16px;
-}
-.content {
-  background: var(--card-bg);
-  border-radius: 12px;
-  padding: 28px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-}
-h2, h3, h4 {
-  text-align: center;
-  margin-top: 60px;
-  margin-bottom: 20px;
-  position: relative;
-}
-h2::after, h3::after, h4::after {
-  content: "";
-  display: block;
-  width: 60px;
-  height: 2px;
-  background: var(--accent-purple);
-  margin: 10px auto 0;
-}
-h2 { font-size: 1.8em; }
-h3 { font-size: 1.4em; }
-h4 { font-size: 1.2em; }
-p {
-  line-height: 1.65;
-  margin: 12px 0;
-}
-ul, ol {
-  margin-left: 20px;
-  line-height: 1.65;
-}
-a {
-  color: var(--accent-purple);
-  text-decoration: none;
-  border-bottom: 1px dotted var(--accent-purple);
-}
-a:hover {
-  color: #000;
-  border-bottom-color: #000;
-}
-pre {
-  background: #000;
-  color: var(--text-primary);
-  padding: 14px 16px;
-  border-radius: 8px;
-  overflow: auto;
-  border: 1px solid var(--accent-purple-border);
-  margin: 14px 0;
-  font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.9em;
-}
-.callout {
-  border: 1px dashed var(--accent-purple-border);
-  background: var(--accent-purple-light);
-  padding: 14px;
-  border-radius: 8px;
-  margin: 18px 0;
-}
-code.inline-code {
-  background: rgba(138, 43, 226, 0.15);
-  color: #e0e0e0;
-  padding: 2px 6px;
-  border-radius: 3px;
-  border: 1px solid rgba(138, 43, 226, 0.4);
-  font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.9em;
-  font-weight: 500;
-  text-shadow: 0 0 4px rgba(138, 43, 226, 0.3);
-  box-shadow: 0 0 8px rgba(138, 43, 226, 0.1);
-  transition: all 0.2s ease;
-}
+<!doctype html><html lang="en" id="top"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#101419"><title>Fake PDF Leading to PureLogs Stealer - A Multi-Stage VBScript Loader Analysis | Tracepoint</title><meta name="description" content="Reconstructing a multi-stage loader through script analysis, payload extraction, and memory evidence."><link rel="canonical" href="https://itamarhall.github.io/Tracepoint/blog/writeups/fake-pdf-leading-to-purelogs-stealer/"><meta property="og:title" content="Fake PDF Leading to PureLogs Stealer - A Multi-Stage VBScript Loader Analysis"><meta property="og:description" content="Reconstructing a multi-stage loader through script analysis, payload extraction, and memory evidence."><meta property="og:type" content="article"><link rel="icon" href="/Tracepoint/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/Tracepoint/css/styles.css?v=20261212"><script src="/Tracepoint/js/main.js?v=20261212" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="header-inner"><a class="brand" href="/Tracepoint/" aria-label="Tracepoint home"><span class="brand-mark" aria-hidden="true">t<span>.</span></span>tracepoint<span class="brand-dot">/</span></a><nav aria-label="Main navigation"><a href="/Tracepoint/blog/" aria-current="page">Research</a><a href="/Tracepoint/projects/" >Projects</a><a href="/Tracepoint/about/" >About</a><a href="/Tracepoint/contact/" >Contact</a></nav><a class="header-link" href="https://github.com/itamarhall">GitHub <span aria-hidden="true">↗</span></a></div></header><main id="main"><section class="article-header"><a class="eyebrow" href="/Tracepoint/blog/">← Research journal</a><div class="metadata"><time datetime="2025-12-21">21 December 2025</time><span class="tag">Malware analysis</span><span class="tag">DFIR</span><span>11 min read</span></div><h1>Fake PDF Leading to PureLogs Stealer - A Multi-Stage VBScript Loader Analysis</h1><p class="lead">Reconstructing a multi-stage loader through script analysis, payload extraction, and memory evidence.</p><div class="byline"><span class="author-avatar">IH</span><span>Itamar Hällström<small>Tracepoint</small></span></div></section><div class="article-layout"><aside class="article-toc"><details open><summary>In this investigation</summary><nav aria-label="Article contents"><a href="#executive-summary">Executive Summary</a><a href="#analysis">Analysis</a><a href="#payload-extraction-and-analysis">Payload extraction and analysis</a><a href="#payload-execution-dynamicmemory-analysis-some-osint">Payload execution, dynamic/memory analysis (+ some OSINT)</a><a href="#key-takeaways">Key Takeaways</a><a href="#iocs">IOCs</a></nav></details></aside><article class="prose">
 
-code.inline-code:hover {
-  background: rgba(138, 43, 226, 0.25);
-  border-color: rgba(138, 43, 226, 0.6);
-  text-shadow: 0 0 6px rgba(138, 43, 226, 0.5);
-  box-shadow: 0 0 12px rgba(138, 43, 226, 0.2);
-}
-
-.callout code.inline-code {
-  background: none;
-  color: var(--text-secondary);
-  border: none;
-  padding: 0;
-}
-
-.figure {
-  margin: 18px 0;
-  text-align: center;
-}
-.figure img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 8px;
-  border: 1px solid rgba(0,0,0,0.15);
-  box-shadow: 0 6px 18px rgba(0,0,0,0.25);
-  cursor: zoom-in;
-}
-.figure figcaption {
-  color: #222;
-  font-size: 13px;
-  margin-top: 6px;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0;
-}
-th, td {
-  border: 1px solid #e2e2f0;
-  padding: 8px 10px;
-  vertical-align: top;
-}
-th {
-  background: #f6f5fe;
-  text-align: left;
-}
-.meta-top {
-  color: #2a2a2a;
-  font-size: 14px;
-  margin-bottom: 8px;
-}
-.badge {
-  display: inline-block;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  color: #fff;
-  background: linear-gradient(135deg, #6a11cb, #2575fc);
-  margin-left: 6px;
-}
-.back {
-  margin-bottom: 14px;
-}
-.back a {
-  color: #fff;
-  border-bottom: 1px dotted #fff;
-  text-decoration: none;
-}
-.table-container { overflow-x: auto; }
-.lightbox {
-  position: fixed; inset: 0;
-  background: rgba(15,15,23,.95);
-  display: grid; place-items: center;
-  opacity: 0; visibility: hidden;
-  transition: .2s ease;
-  z-index: 9999;
-}
-.lightbox.show { opacity: 1; visibility: visible; }
-.lightbox img {
-  max-width: 92vw; max-height: 90vh;
-  object-fit: contain; border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0,0,0,.6);
-  background: #000;
-}
-.lightbox .caption {
-  color: #fff; margin-top: 10px; text-align: center; max-width: 92vw;
-  font-size: 14px; opacity: .9;
-}
-.lightbox .btn {
-  position: absolute; top: 50%; transform: translateY(-50%);
-  background: rgba(0,0,0,.5); color: #fff; border: 1px solid var(--accent-purple-border);
-  width: 42px; height: 42px; border-radius: 999px; font-size: 22px;
-  display: grid; place-items: center; cursor: pointer; user-select: none;
-}
-.lightbox .btn:hover { background: rgba(0,0,0,.75); }
-.lightbox .prev { left: 16px; }
-.lightbox .next { right: 16px; }
-.lightbox .close {
-  top: 16px; right: 16px; transform: none; width: 38px; height: 38px; font-size: 20px;
-}
-.content-layout {
-  display: block;
-  position: relative;
-  padding-left: 220px;
-}
-.side-nav {
-  position: fixed;
-  left: 32px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 180px;
-  max-height: calc(100vh - 140px);
-  overflow: auto;
-  background: rgba(12, 10, 26, 0.94);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--accent-purple-border);
-  border-radius: 12px;
-  padding: 12px 12px;
-  box-shadow: 0 12px 28px rgba(0,0,0,0.45);
-  z-index: 2000;
-}
-.side-nav h4 {
-  margin: 0 0 10px;
-  font-size: 14px;
-  text-align: left;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-.side-nav ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 8px;
-}
-.side-nav a {
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 8px 10px;
-  display: block;
-  color: var(--text-primary);
-  background: rgba(138, 43, 226, 0.08);
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-.content {
-  color: var(--text-primary) !important;
-}
-.content strong, .content em, .content span {
-  color: var(--text-primary) !important;
-}
-.content table {
-  color: var(--text-primary) !important;
-}
-.side-nav a:hover {
-  border-color: var(--accent-purple-border);
-  background: rgba(138, 43, 226, 0.16);
-  color: #fff;
-}
-.content, .content p, .content li, .content ul, .content ol, .content td, .content th {
-  color: var(--text-secondary);
-}
-@media (max-width: 1200px) {
-  .side-nav {
-    position: relative;
-    top: 0;
-    left: 0;
-    width: 100%;
-    max-height: none;
-    margin-bottom: 16px;
-    transform: none;
-  }
-  .content-layout {
-    padding-left: 0;
-  }
-}
-</style>
-</head>
-<body>
-<header>
-<h1>Tracepoint</h1>
-<nav>
-<a href="/Tracepoint/">Home</a>
-<a href="/Tracepoint/about/">About</a>
-<a href="/Tracepoint/blog/">Blog</a>
-<a href="/Tracepoint/projects/">Projects</a>
-<a href="/Tracepoint/certifications/">Certifications</a>
-<a href="/Tracepoint/contact/">Contact</a>
-</nav>
-</header>
-
-<!-- Theme Toggle -->
-<button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme">🌙</button>
-<div class="container">
-<div class="back"><a href="/Tracepoint/blog/writeups/">← Back to Writeups</a></div>
-<div class="content-layout">
-<aside class="side-nav" aria-label="Section navigation">
-  <h4>On this page</h4>
-  <ul>
-    <li><a href="#executive-summary">Executive Summary</a></li>
-    <li><a href="#analysis">Analysis</a></li>
-    <li><a href="#payload-extraction-and-analysis">Payload extraction</a></li>
-    <li><a href="#payload-execution-dynamicmemory-analysis-some-osint">Execution &amp; OSINT</a></li>
-    <li><a href="#key-takeaways">Key Takeaways</a></li>
-    <li><a href="#iocs">IOCs</a></li>
-  </ul>
-</aside>
-<div class="content">
-<div class="meta-top">
-<strong>Fake PDF Leading to PureLogs Stealer - A Multi-Stage VBScript Loader Analysis</strong>
-<span class="badge">DFIR</span>
-<span class="badge">Malware Analysis</span>
-<span class="badge">Threat Research</span>
-</div>
 <hr>
 <hr />
 
@@ -319,14 +17,14 @@ postnasal = postnasal &amp; "ʋⅱ॰▾Ὁ⏆⒄🕩ศ௱ݢਟ۹⣨᧾"
 postnasal = postnasal &amp; "ʋⅱ॰▾Ὁ⏆⒄🕩ศ௱ݢਟ۹⣨᧾"
 postnasal = postnasal &amp; "ʋⅱ॰▾Ὁ⏆⒄🕩ศ௱ݢਟ۹⣨᧾"</code></pre>
 <figure class="figure">
-  <img src="./assets/script padding.png" alt="script padding">
+  <img loading="lazy" decoding="async" src="./assets/script padding.png" alt="script padding">
   <figcaption>script padding</figcaption>
 </figure>
 <p>These statements do not contribute to program logic or execution. Instead, they exist purely as <strong>padding and noise</strong>, dramatically inflating the script size and obscuring its true behavior. This technique is commonly used to overwhelm analysts, evade heuristic scanning, and degrade the effectiveness of static inspection tools.</p>
 
 <h3 id="first-variable-pinakiolite">First variable - <code class="inline-code">pinakiolite</code></h3>
 <figure class="figure">
-  <img src="./assets/pinakiolite.png" alt="pinakiolite">
+  <img loading="lazy" decoding="async" src="./assets/pinakiolite.png" alt="pinakiolite">
   <figcaption>pinakiolite</figcaption>
 </figure>
 <p>The script defines a variable named <code class="inline-code">pinakiolite</code>, which at first glance appears to be an unintelligible, Unicode-heavy string. Despite its visual complexity, this variable does not implement encryption or a custom encoding scheme. Instead, it acts as a <strong>container for a Base64-encoded payload</strong>, intentionally polluted with recurring Unicode padding characters.</p>
@@ -334,7 +32,7 @@ postnasal = postnasal &amp; "ʋⅱ॰▾Ὁ⏆⒄🕩ศ௱ݢਟ۹⣨᧾"</code>
 
 <h3 id="constructing-the-execution-command-miriam">Constructing the execution command - <code class="inline-code">Miriam</code></h3>
 <figure class="figure">
-  <img src="./assets/Dim Miriam.png" alt="Dim Miriam">
+  <img loading="lazy" decoding="async" src="./assets/Dim Miriam.png" alt="Dim Miriam">
   <figcaption>Dim Miriam</figcaption>
 </figure>
 <p>Later in the script, a variable named <code class="inline-code">Miriam</code> is defined. This variable assembles a full PowerShell command line by joining multiple string fragments together. Like <code class="inline-code">pinakiolite</code>, these fragments are interspersed with the same Unicode padding patterns.</p>
@@ -342,7 +40,7 @@ postnasal = postnasal &amp; "ʋⅱ॰▾Ὁ⏆⒄🕩ศ௱ݢਟ۹⣨᧾"</code>
 
 <h3 id="preparing-hidden-execution-with-wmi">Preparing hidden execution with WMI</h3>
 <figure class="figure">
-  <img src="./assets/WMI.png" alt="WMI">
+  <img loading="lazy" decoding="async" src="./assets/WMI.png" alt="WMI">
   <figcaption>WMI</figcaption>
 </figure>
 <p>This section prepares a silent execution context using Windows Management Instrumentation (WMI). The script connects to the <code class="inline-code">root\cimv2</code> namespace and retrieves the <code class="inline-code">Win32_ProcessStartup</code> class, from which it creates a startup configuration object.</p>
@@ -350,7 +48,7 @@ postnasal = postnasal &amp; "ʋⅱ॰▾Ὁ⏆⒄🕩ศ௱ݢਟ۹⣨᧾"</code>
 
 <h3 id="creating-the-process">Creating the process</h3>
 <figure class="figure">
-  <img src="./assets/processcreate.png" alt="processcreate">
+  <img loading="lazy" decoding="async" src="./assets/processcreate.png" alt="processcreate">
   <figcaption>processcreate</figcaption>
 </figure>
 <p>This is the point where execution actually occurs. The script invokes WMI’s <code class="inline-code">Win32_Process.Create</code> method, passing the previously constructed <code class="inline-code">Miriam</code> string as the command line. Before execution, <code class="inline-code">Miriam</code> is sanitized by removing the two Unicode padding patterns, revealing the true PowerShell command.</p>
@@ -359,7 +57,7 @@ postnasal = postnasal &amp; "ʋⅱ॰▾Ὁ⏆⒄🕩ศ௱ݢਟ۹⣨᧾"</code>
 <h3 id="decoding-the-script">Decoding the script:</h3>
 <p>With the help of a little python magic, I was able to extract the base64 blob out of the script</p>
 <figure class="figure">
-  <img src="./assets/cyberchef.png" alt="cyberchef">
+  <img loading="lazy" decoding="async" src="./assets/cyberchef.png" alt="cyberchef">
   <figcaption>cyberchef</figcaption>
 </figure>
 <p>Decoded script:</p>
@@ -393,11 +91,11 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
 <pre><code>https[:]//ia801709.us[.]archive[.]org/8/items/optimized_msi_20251216_1724/optimized_MSI[.]png</code></pre>
 <p>Despite its file extension and hosting location, the downloaded content is not processed as an image. Instead, it is converted directly into an ASCII string and searched for explicit <code class="inline-code">BaseStart</code> and <code class="inline-code">BaseEnd</code> markers. These markers delimit an embedded Base64 payload, which is extracted and loaded directly into memory as a .NET assembly using <code class="inline-code">Reflection.Assembly::Load</code>. At no point is this assembly written to disk.</p>
 <figure class="figure">
-  <img src="./assets/msi.png" alt="msi">
+  <img loading="lazy" decoding="async" src="./assets/msi.png" alt="msi">
   <figcaption>msi</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/msi2.png" alt="msi2">
+  <img loading="lazy" decoding="async" src="./assets/msi2.png" alt="msi2">
   <figcaption>msi2</figcaption>
 </figure>
 <p>The script then decodes a second Base64 blob, which resolves not to executable code but to a structured argument string:</p>
@@ -407,16 +105,16 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
 <p>This indicates that the in-memory .NET assembly is parameter-driven and designed to retrieve additional content at runtime. The decoded argument list, including the external URL, is passed into the <code class="inline-code">VAI</code> method of <code class="inline-code">ClassLibrary1.Class1</code>, which is responsible for loading and processing the contents of the referenced text file entirely in memory.</p>
 <p>The txt file is another base64 encoded payload (PE), but this time it's reversed.</p>
 <figure class="figure">
-  <img src="./assets/40 chains.png" alt="40 chains">
+  <img loading="lazy" decoding="async" src="./assets/40 chains.png" alt="40 chains">
   <figcaption>40 chains</figcaption>
 </figure>
 <p>At this stage, the execution chain clearly extends beyond the initial loader stages: VBScript serves as the heavily obfuscated entry point, PowerShell acts as a transient loader, a PNG file is abused as a payload container, and a .NET assembly orchestrates further execution using externally hosted content. Each layer deliberately minimizes on-disk artifacts and defers meaningful behavior until later stages, complicating static analysis and early detection.</p>
 <figure class="figure">
-  <img src="./assets/cyberchef2.png" alt="cyberchef2">
+  <img loading="lazy" decoding="async" src="./assets/cyberchef2.png" alt="cyberchef2">
   <figcaption>cyberchef2</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/cyberchef3.png" alt="cyberchef3">
+  <img loading="lazy" decoding="async" src="./assets/cyberchef3.png" alt="cyberchef3">
   <figcaption>cyberchef3</figcaption>
 </figure>
 
@@ -427,15 +125,15 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
 <p>for the same of simplicity, I named the extracted payload png.dll.</p>
 <p>What we are mainly after in this sample is the <code class="inline-code">VAI</code> method from <code class="inline-code">ClassLibrary1.Class1</code> as it's the core malicious logic of the reflective .NET loader extracted from the PNG file.</p>
 <figure class="figure">
-  <img src="./assets/png 1.png" alt="png 1">
+  <img loading="lazy" decoding="async" src="./assets/png 1.png" alt="png 1">
   <figcaption>png 1</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/png2.png" alt="png2">
+  <img loading="lazy" decoding="async" src="./assets/png2.png" alt="png2">
   <figcaption>png2</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/png3.png" alt="png3">
+  <img loading="lazy" decoding="async" src="./assets/png3.png" alt="png3">
   <figcaption>png3</figcaption>
 </figure>
 <p>The VAI method in ClassLibrary1.Class1, extracted from the PNG-embedded .NET assembly, is the malware's primary entry point. This static void method takes 19 string parameters from the PowerShell loader, controlling persistence, evasion, escalation, and payload injection. Decompilation via dnSpy exposes heavy obfuscation: dead comparisons (e.g., -75 &lt; 91), XOR control flow, infinite loops, and encrypted strings via Unicode-escaped helpers.</p>
@@ -451,34 +149,34 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
   <li><strong>Payload Injection</strong>: Ends with \uE078.\uE000(encodedUrlPayload, ...): Deobfuscates/retrieves 40chains.txt, decodes to PE, injects into RegAsm.exe via process hollowing.</li>
 </ol>
 <figure class="figure">
-  <img src="./assets/hollow1.png" alt="hollow1">
+  <img loading="lazy" decoding="async" src="./assets/hollow1.png" alt="hollow1">
   <figcaption>hollow1</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/hollow2.png" alt="hollow2">
+  <img loading="lazy" decoding="async" src="./assets/hollow2.png" alt="hollow2">
   <figcaption>hollow2</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/hollow3.png" alt="hollow3">
+  <img loading="lazy" decoding="async" src="./assets/hollow3.png" alt="hollow3">
   <figcaption>hollow3</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/hollow4.png" alt="hollow4">
+  <img loading="lazy" decoding="async" src="./assets/hollow4.png" alt="hollow4">
   <figcaption>hollow4</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/hollow5.png" alt="hollow5">
+  <img loading="lazy" decoding="async" src="./assets/hollow5.png" alt="hollow5">
   <figcaption>hollow5</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/hollow6.png" alt="hollow6">
+  <img loading="lazy" decoding="async" src="./assets/hollow6.png" alt="hollow6">
   <figcaption>hollow6</figcaption>
 </figure>
 
 <div class="callout">
-  <p><strong>[Note]</strong><br>A key insight from decompiling the VAI method is that persistence mechanisms are not always active—they are conditionally triggered by specific flags in the 19-parameter argument array passed from the PowerShell loader. These flags (e.g., flagRegStartup, flagTaskPersistence, flagStartupTask) must resolve to "1" (via \uE36D.\uE2F1(flag..., \uE0BF.\uE000(211901))) to enable behaviors such as registry modifications or scheduled task creation. In the original script's decoded Base64 blob, the arguments are:</p>
+  <p><strong>[Note]</strong><br>A key insight from decompiling the VAI method is that persistence mechanisms are not always active-they are conditionally triggered by specific flags in the 19-parameter argument array passed from the PowerShell loader. These flags (e.g., flagRegStartup, flagTaskPersistence, flagStartupTask) must resolve to "1" (via \uE36D.\uE2F1(flag..., \uE0BF.\uE000(211901))) to enable behaviors such as registry modifications or scheduled task creation. In the original script's decoded Base64 blob, the arguments are:</p>
   <pre><code>'=QHe05yculWYoNGIwQzLtFmcn9iNwEjL1UTMuUDNy4iM3EzLvoDc0RHa','','C:\Users\Public\Downloads\','Ru00YdsAsu','RegAsm','','RegAsm','','URL','C:\Users\Public\Downloads\','Ru00YdsAsu','vbs','1','','Ofcn6pZaAo','0','','',''</code></pre>
-  <p>Mapping these to the parameters shows that persistence-related flags (positions 2, 8, and 14) are empty ('') or unset, skipping those actions during runtime. This deliberate modularity allows attackers to customize per campaign—e.g., enabling persistence only on high-value targets to minimize detection risk—while always executing the core injection into RegAsm.exe (via \uE078.\uE000). This explains why detonations may show RegAsm activity and C2 attempts but no registry/tasks or file drops. In emulation, setting these flags to '1' forces the behaviors, as demonstrated in lab scripts.</p>
+  <p>Mapping these to the parameters shows that persistence-related flags (positions 2, 8, and 14) are empty ('') or unset, skipping those actions during runtime. This deliberate modularity allows attackers to customize per campaign-e.g., enabling persistence only on high-value targets to minimize detection risk-while always executing the core injection into RegAsm.exe (via \uE078.\uE000). This explains why detonations may show RegAsm activity and C2 attempts but no registry/tasks or file drops. In emulation, setting these flags to '1' forces the behaviors, as demonstrated in lab scripts.</p>
 </div>
 
 <h3 id="40-chainsexe"><strong>40 Chains.exe</strong></h3>
@@ -487,12 +185,12 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
 
 <h4 id="entry-point-main">Entry Point: <code class="inline-code">Main()</code></h4>
 <figure class="figure">
-  <img src="./assets/main.png" alt="main">
+  <img loading="lazy" decoding="async" src="./assets/main.png" alt="main">
   <figcaption>main</figcaption>
 </figure>
 <p>The <code class="inline-code">Main()</code> method serves as a thin wrapper, immediately delegating execution to the obfuscated <code class="inline-code">V3uORs10J()</code> method within <code class="inline-code">y21jJKqD7qpoAKGOSS</code>. This method is responsible for initializing the runtime environment and loading the decrypted payload. Observed behavior is consistent with configuration parsing (including encrypted C2 data and build identifiers), evasion checks, and preparation for data theft and exfiltration handled by the loaded assembly.</p>
 <figure class="figure">
-  <img src="./assets/V3uORs10J.png" alt="V3uORs10J">
+  <img loading="lazy" decoding="async" src="./assets/V3uORs10J.png" alt="V3uORs10J">
   <figcaption>V3uORs10J</figcaption>
 </figure>
 <p>Within <code class="inline-code">V3uORs10J()</code>:</p>
@@ -543,46 +241,46 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
 <p><strong>Execution</strong></p>
 <p>Although the URL serving the PNG malicious PNG file is no longer up, I was able to recover the sample and craft a PowerShell script that resembles the flow of the original attack chain.</p>
 <figure class="figure">
-  <img src="./assets/PowerShell.png" alt="PowerShell">
+  <img loading="lazy" decoding="async" src="./assets/PowerShell.png" alt="PowerShell">
   <figcaption>PowerShell</figcaption>
 </figure>
 <p>Following the execution of this script, an instance of <code class="inline-code">RegAsm.exe</code> was spawned and a <code class="inline-code">SYN</code> was sent to <code class="inline-code">38.49.210.241:22100</code></p>
 <figure class="figure">
-  <img src="./assets/procexp.png" alt="procexp">
+  <img loading="lazy" decoding="async" src="./assets/procexp.png" alt="procexp">
   <figcaption>procexp</figcaption>
 </figure>
 <p><strong>Forensics</strong></p>
 <p>Memory forensics (malfind and procsentinel plugins) on a memory dump taken from the test host clearly indicate a <code class="inline-code">MZ</code> header on <code class="inline-code">RegAsm.exe</code>, which has a <code class="inline-code">PAGE_EXECUTE_READWRITE</code> protection mask</p>
 <figure class="figure">
-  <img src="./assets/malfind.png" alt="malfind">
+  <img loading="lazy" decoding="async" src="./assets/malfind.png" alt="malfind">
   <figcaption>malfind</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/windows.procsentinel.png" alt="windows.procsentinel">
+  <img loading="lazy" decoding="async" src="./assets/windows.procsentinel.png" alt="windows.procsentinel">
   <figcaption>windows.procsentinel</figcaption>
 </figure>
 <p>PowerShell is also flagged for it's protection mask:</p>
 <figure class="figure">
-  <img src="./assets/malfind2.png" alt="malfind2">
+  <img loading="lazy" decoding="async" src="./assets/malfind2.png" alt="malfind2">
   <figcaption>malfind2</figcaption>
 </figure>
 <p><strong>Indicators OSINT</strong></p>
 <p>The IP address 38.49.210[.]241 is flagged for comuniacting woth various maliicous files, may of which are <code class="inline-code">docx</code> files of <code class="inline-code">VBS</code> files masqurading as PDFs</p>
 <figure class="figure">
-  <img src="./assets/38.49.210.241.png" alt="38.49.210.241">
+  <img loading="lazy" decoding="async" src="./assets/38.49.210.241.png" alt="38.49.210.241">
   <figcaption>38.49.210.241</figcaption>
 </figure>
 <p>The IP address serving the malicious base64 encoded file (172.245.155.106) is not as flagged but is active at the time of writhing the report and still serves multiple file:</p>
 <figure class="figure">
-  <img src="./assets/172.245.155.106.png" alt="172.245.155.106">
+  <img loading="lazy" decoding="async" src="./assets/172.245.155.106.png" alt="172.245.155.106">
   <figcaption>172.245.155.106</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/gram.png" alt="gram">
+  <img loading="lazy" decoding="async" src="./assets/gram.png" alt="gram">
   <figcaption>gram</figcaption>
 </figure>
 <figure class="figure">
-  <img src="./assets/172.245.155.106-dahbord.png" alt="172.245.155.106-dahbord">
+  <img loading="lazy" decoding="async" src="./assets/172.245.155.106-dahbord.png" alt="172.245.155.106-dahbord">
   <figcaption>172.245.155.106-dahbord</figcaption>
 </figure>
 <p><strong>Malware family association - PureLogs Stealer:</strong></p>
@@ -614,7 +312,7 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
 <hr />
 <h2 id="iocs"><strong>IOCs</strong></h2>
 <div class="table-container">
-<table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
   <thead>
     <tr>
       <th>TYPE</th>
@@ -664,75 +362,7 @@ if ($graphitic -match 'BaseStart-(.*?)-BaseEnd') {
       <td></td>
     </tr>
   </tbody>
-</table>
+</table></div>
 </div>
 
-</div>
-</div>
-
-<footer>
-  <p>&copy; 2025 Tracepoint — Created by Itamar Hällström</p>
-  <div class="social-links" style="margin-top: 1rem;">
-    <a href="https://github.com/itamarhall" target="_blank" rel="noopener" style="margin: 0 1rem;">GitHub</a>
-    <a href="https://www.linkedin.com/in/itamarhallstr/" target="_blank" rel="noopener" style="margin: 0 1rem;">LinkedIn</a>
-    <a href="mailto:itamarhallstr@gmail.com" style="margin: 0 1rem;">Email</a>
-  </div>
-</footer>
-</div>
-<div id="lightbox" class="lightbox" aria-hidden="true">
-  <button class="btn close" aria-label="Close">×</button>
-  <button class="btn prev" aria-label="Previous">❮</button>
-  <img id="lb-img" alt="">
-  <div id="lb-cap" class="caption"></div>
-  <button class="btn next" aria-label="Next">❯</button>
-</div>
-<script>
-
-(() => {
-  const figs = Array.from(document.querySelectorAll('.figure'));
-  const imgs = figs.map(f => f.querySelector('img')).filter(Boolean);
-  const lb   = document.getElementById('lightbox');
-  const lbi  = document.getElementById('lb-img');
-  const lbc  = document.getElementById('lb-cap');
-  const btnPrev = lb.querySelector('.prev');
-  const btnNext = lb.querySelector('.next');
-  const btnClose= lb.querySelector('.close');
-  let i = 0;
-  const show = (idx) => {
-    i = (idx + imgs.length) % imgs.length;
-    const img = imgs[i];
-    lbi.src = img.dataset.full || img.src;
-    lbi.alt = img.alt || '';
-    const capEl = figs[i].querySelector('figcaption');
-    lbc.textContent = capEl ? capEl.textContent : '';
-    lb.classList.add('show');
-    lb.setAttribute('aria-hidden','false');
-  };
-  const close = () => {
-    lb.classList.remove('show');
-    lb.setAttribute('aria-hidden','true');
-    setTimeout(() => { lbi.removeAttribute('src'); }, 200);
-  };
-  imgs.forEach((img, idx) => {
-    img.addEventListener('click', () => show(idx));
-  });
-  btnPrev.addEventListener('click', (e) => { e.stopPropagation(); show(i-1); });
-  btnNext.addEventListener('click', (e) => { e.stopPropagation(); show(i+1); });
-  btnClose.addEventListener('click', (e) => { e.stopPropagation(); close(); });
-  lb.addEventListener('click', (e) => { if (e.target === lb) close(); });
-  window.addEventListener('keydown', (e) => {
-    if (!lb.classList.contains('show')) return;
-    if (e.key === 'Escape') close();
-    if (e.key === 'ArrowRight') show(i+1);
-    if (e.key === 'ArrowLeft')  show(i-1);
-  });
-})();
-
-
-
-</script>
-<script src="/Tracepoint/js/theme.js?v=4"></script>
-<script src="/Tracepoint/js/main.js?v=4"></script>
-</body>
-</html>
-
+<div class="article-end"><p class="eyebrow">Continue exploring</p><a href="/Tracepoint/blog/">Back to the research journal ↗</a></div></article></div></main><footer class="site-footer"><div><a class="brand" href="/Tracepoint/">tracepoint<span class="brand-dot">/</span></a><p>Independent notes on digital evidence.<br>Research by Itamar Hällström.</p></div><div class="footer-links"><a href="/Tracepoint/blog/">Research</a><a href="/Tracepoint/projects/">Projects</a><a href="/Tracepoint/certifications/">Certifications</a><a href="/Tracepoint/contact/">Contact</a><a href="https://github.com/itamarhall">GitHub ↗</a><a href="https://www.linkedin.com/in/itamarhallstr/">LinkedIn ↗</a></div><div class="footer-bottom"><span>© 2026 Tracepoint</span><span>Observe. Investigate. Document.</span><a href="#top">Back to top ↑</a></div></footer></body></html>

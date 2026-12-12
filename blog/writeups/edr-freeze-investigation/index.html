@@ -1,310 +1,12 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EDR-Freeze - Forensic Analysis of an EDR Coma Attack | Tracepoint</title>
-<!-- No-flash theme boot - must be first -->
-<script src="/Tracepoint/js/theme-boot.js?v=4"></script>
-<link rel="stylesheet" href="/Tracepoint/css/styles.css?v=4">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<style>
-/* Additional styles for this specific page */
-.container {
-  max-width: 980px;
-  margin: 20px auto 60px;
-  padding: 0 16px;
-}
-.content {
-  background: var(--card-bg);
-  border-radius: 12px;
-  padding: 28px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-}
-h2, h3, h4 {
-  text-align: center;
-  margin-top: 60px;
-  margin-bottom: 20px;
-  position: relative;
-}
-h2::after, h3::after, h4::after {
-  content: "";
-  display: block;
-  width: 60px;
-  height: 2px;
-  background: var(--accent-purple);
-  margin: 10px auto 0;
-}
-h2 { font-size: 1.8em; }
-h3 { font-size: 1.4em; }
-h4 { font-size: 1.2em; }
-p {
-  line-height: 1.65;
-  margin: 12px 0;
-}
-ul, ol {
-  margin-left: 20px;
-  line-height: 1.65;
-}
-a {
-  color: var(--accent-purple);
-  text-decoration: none;
-  border-bottom: 1px dotted var(--accent-purple);
-}
-a:hover {
-  color: #000;
-  border-bottom-color: #000;
-}
-pre {
-  background: #000;
-  color: var(--text-primary);
-  padding: 14px 16px;
-  border-radius: 8px;
-  overflow: auto;
-  border: 1px solid var(--accent-purple-border);
-  margin: 14px 0;
-  font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.9em;
-}
-.callout {
-  border: 1px dashed var(--accent-purple-border);
-  background: var(--accent-purple-light);
-  padding: 14px;
-  border-radius: 8px;
-  margin: 18px 0;
-}
-code.inline-code {
-  background: rgba(138, 43, 226, 0.15);
-  color: #e0e0e0;
-  padding: 2px 6px;
-  border-radius: 3px;
-  border: 1px solid rgba(138, 43, 226, 0.4);
-  font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.9em;
-  font-weight: 500;
-  text-shadow: 0 0 4px rgba(138, 43, 226, 0.3);
-  box-shadow: 0 0 8px rgba(138, 43, 226, 0.1);
-  transition: all 0.2s ease;
-}
+<!doctype html><html lang="en" id="top"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#101419"><title>EDR-Freeze - Forensic Analysis of an EDR Coma Attack | Tracepoint</title><meta name="description" content="Examining thread suspension, Windows Error Reporting, and the memory artifacts behind an EDR coma attack."><link rel="canonical" href="https://itamarhall.github.io/Tracepoint/blog/writeups/edr-freeze-investigation/"><meta property="og:title" content="EDR-Freeze - Forensic Analysis of an EDR Coma Attack"><meta property="og:description" content="Examining thread suspension, Windows Error Reporting, and the memory artifacts behind an EDR coma attack."><meta property="og:type" content="article"><link rel="icon" href="/Tracepoint/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/Tracepoint/css/styles.css?v=20261212"><script src="/Tracepoint/js/main.js?v=20261212" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="header-inner"><a class="brand" href="/Tracepoint/" aria-label="Tracepoint home"><span class="brand-mark" aria-hidden="true">t<span>.</span></span>tracepoint<span class="brand-dot">/</span></a><nav aria-label="Main navigation"><a href="/Tracepoint/blog/" aria-current="page">Research</a><a href="/Tracepoint/projects/" >Projects</a><a href="/Tracepoint/about/" >About</a><a href="/Tracepoint/contact/" >Contact</a></nav><a class="header-link" href="https://github.com/itamarhall">GitHub <span aria-hidden="true">↗</span></a></div></header><main id="main"><section class="article-header"><a class="eyebrow" href="/Tracepoint/blog/">← Research journal</a><div class="metadata"><time datetime="2025-09-27">27 September 2025</time><span class="tag">Memory forensics</span><span class="tag">Detection</span><span>10 min read</span></div><h1>EDR-Freeze - Forensic Analysis of an EDR Coma Attack</h1><p class="lead">Examining thread suspension, Windows Error Reporting, and the memory artifacts behind an EDR coma attack.</p><div class="byline"><span class="author-avatar">IH</span><span>Itamar Hällström<small>Tracepoint</small></span></div></section><div class="article-layout"><aside class="article-toc"><details open><summary>In this investigation</summary><nav aria-label="Article contents"><a href="#freezing-procedure">Freezing procedure</a><a href="#forensic-case-study-memory-image-indicators">Forensic case study
+(memory image indicators)</a><a href="#correlated-thread-evidence---msmpeng-werfaultsecure">Correlated
+thread evidence - MsMpEng ↔︎ WerFaultSecure</a><a href="#wer-dbghelp-iat---static-evidence-the-helper-can-invoke-minidumps">WER
++ dbghelp IAT - static evidence the helper can invoke minidumps</a><a href="#investigating-command-line-arguments">Investigating command line
+arguments</a><a href="#source-code-correlation">Source-code correlation</a><a href="#detecting-edr-freeze_1.0-ttps-using-yara">Detecting
+EDR-Freeze_1.0 TTPs using YARA</a><a href="#closing-thoughts---why-this-technique-matters-beyond-the-poc">Closing
+Thoughts - Why This Technique Matters Beyond the PoC</a></nav></details></aside><article class="prose">
 
-code.inline-code:hover {
-  background: rgba(138, 43, 226, 0.25);
-  border-color: rgba(138, 43, 226, 0.6);
-  text-shadow: 0 0 6px rgba(138, 43, 226, 0.5);
-  box-shadow: 0 0 12px rgba(138, 43, 226, 0.2);
-}
 
-.callout code.inline-code {
-  background: none;
-  color: var(--text-secondary);
-  border: none;
-  padding: 0;
-}
-
-.figure {
-  margin: 18px 0;
-  text-align: center;
-}
-.figure img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 8px;
-  border: 1px solid rgba(0,0,0,0.15);
-  box-shadow: 0 6px 18px rgba(0,0,0,0.25);
-  cursor: zoom-in;
-}
-.figure figcaption {
-  color: #222;
-  font-size: 13px;
-  margin-top: 6px;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0;
-}
-th, td {
-  border: 1px solid #e2e2f0;
-  padding: 8px 10px;
-  vertical-align: top;
-}
-th {
-  background: #f6f5fe;
-  text-align: left;
-}
-.meta-top {
-  color: #2a2a2a;
-  font-size: 14px;
-  margin-bottom: 8px;
-}
-.badge {
-  display: inline-block;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  color: #fff;
-  background: linear-gradient(135deg, #6a11cb, #2575fc);
-  margin-left: 6px;
-}
-.back {
-  margin-bottom: 14px;
-}
-.back a {
-  color: #fff;
-  border-bottom: 1px dotted #fff;
-  text-decoration: none;
-}
-.table-container { overflow-x: auto; }
-.lightbox {
-  position: fixed; inset: 0;
-  background: rgba(15,15,23,.95);
-  display: grid; place-items: center;
-  opacity: 0; visibility: hidden;
-  transition: .2s ease;
-  z-index: 9999;
-}
-.lightbox.show { opacity: 1; visibility: visible; }
-.lightbox img {
-  max-width: 92vw; max-height: 90vh;
-  object-fit: contain; border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0,0,0,.6);
-  background: #000;
-}
-.lightbox .caption {
-  color: #fff; margin-top: 10px; text-align: center; max-width: 92vw;
-  font-size: 14px; opacity: .9;
-}
-.lightbox .btn {
-  position: absolute; top: 50%; transform: translateY(-50%);
-  background: rgba(0,0,0,.5); color: #fff; border: 1px solid var(--accent-purple-border);
-  width: 42px; height: 42px; border-radius: 999px; font-size: 22px;
-  display: grid; place-items: center; cursor: pointer; user-select: none;
-}
-.lightbox .btn:hover { background: rgba(0,0,0,.75); }
-.lightbox .prev { left: 16px; }
-.lightbox .next { right: 16px; }
-.lightbox .close {
-  top: 16px; right: 16px; transform: none; width: 38px; height: 38px; font-size: 20px;
-}
-.content-layout {
-  display: block;
-  position: relative;
-  padding-left: 220px;
-}
-.side-nav {
-  position: fixed;
-  left: 32px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 180px;
-  max-height: calc(100vh - 140px);
-  overflow: auto;
-  background: rgba(12, 10, 26, 0.94);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--accent-purple-border);
-  border-radius: 12px;
-  padding: 12px 12px;
-  box-shadow: 0 12px 28px rgba(0,0,0,0.45);
-  z-index: 2000;
-}
-.side-nav h4 {
-  margin: 0 0 10px;
-  font-size: 14px;
-  text-align: left;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-.side-nav ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 8px;
-}
-.side-nav a {
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 8px 10px;
-  display: block;
-  color: var(--text-primary);
-  background: rgba(138, 43, 226, 0.08);
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-.content {
-  color: var(--text-primary) !important;
-}
-.content strong, .content em, .content span {
-  color: var(--text-primary) !important;
-}
-.content table {
-  color: var(--text-primary) !important;
-}
-.side-nav a:hover {
-  border-color: var(--accent-purple-border);
-  background: rgba(138, 43, 226, 0.16);
-  color: #fff;
-}
-.content, .content p, .content li, .content ul, .content ol, .content td, .content th {
-  color: var(--text-primary);
-}
-@media (max-width: 1200px) {
-  .side-nav {
-    position: relative;
-    top: 0;
-    left: 0;
-    width: 100%;
-    max-height: none;
-    margin-bottom: 16px;
-    transform: none;
-  }
-  .content-layout {
-    padding-left: 0;
-  }
-}
-</style>
-</head>
-<body>
-<header>
-<h1>Tracepoint</h1>
-<nav>
-<a href="/Tracepoint/">Home</a>
-<a href="/Tracepoint/about/">About</a>
-<a href="/Tracepoint/blog/">Blog</a>
-<a href="/Tracepoint/projects/">Projects</a>
-<a href="/Tracepoint/certifications/">Certifications</a>
-<a href="/Tracepoint/contact/">Contact</a>
-</nav>
-</header>
-
-<!-- Theme Toggle -->
-<button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme">🌙</button>
-<div class="container">
-<div class="back"><a href="/Tracepoint/blog/writeups/">← Back to Writeups</a></div>
-<div class="content-layout">
-<aside class="side-nav" aria-label="Section navigation">
-  <h4>On this page</h4>
-  <ul>
-    <li><a href="#freezing-procedure">Freezing procedure</a></li>
-    <li><a href="#forensic-case-study-memory-image-indicators">Memory indicators</a></li>
-    <li><a href="#correlated-thread-evidence---msmpeng-werfaultsecure">Thread evidence</a></li>
-    <li><a href="#wer-dbghelp-iat---static-evidence-the-helper-can-invoke-minidumps">WER + dbghelp IAT</a></li>
-    <li><a href="#investigating-command-line-arguments">Command line</a></li>
-    <li><a href="#source-code-correlation">Source code correlation</a></li>
-    <li><a href="#detecting-edr-freeze_1.0-ttps-using-yara">Detection (YARA)</a></li>
-    <li><a href="#closing-thoughts---why-this-technique-matters-beyond-the-poc">Closing thoughts</a></li>
-  </ul>
-</aside>
-<div class="content">
-<div class="meta-top">
-<strong>EDR-Freeze - Forensic Analysis of an EDR Coma Attack</strong>
-<span class="badge">DFIR</span>
-<span class="badge">Memory Forensics</span>
-<span class="badge">Threat Research</span>
-</div>
-<h5>This analysis walks through the inner workings of the EDR-Freeze technique - from thread suspension and handle manipulation to the forensic artifacts it leaves in memory - and highlights how defenders can detect and investigate such activity.</h5>
 <hr>
 <hr />
 <p><strong>What is “EDR-Freeze”?</strong></p>
@@ -320,26 +22,26 @@ cleanly. The result is a running but inert security process that
 produces little or no telemetry while the attacker operates.</p>
 <hr />
 
-<h1 id="freezing-procedure">Freezing procedure</h1>
+<h2 id="freezing-procedure">Freezing procedure</h2>
 <p>In Process Explorer the process is shown as suspended, and you can
 see <code class="inline-code">WerFaultSecure.exe</code> was spawned by
 <code class="inline-code">EDR-Freeze_1.0.exe</code>:</p>
 <figure class="figure">
-<img src="./assets/Process Explorer 1.png" alt="Process Explorer 1">
+<img loading="lazy" decoding="async" src="./assets/Process Explorer 1.png" alt="Process Explorer 1">
 <figcaption>
 Process Explorer 1
 </figcaption>
 </figure>
 <figure class="figure">
-<img src="./assets/Process Explorer 2.png" alt="Process Explorer 2">
+<img loading="lazy" decoding="async" src="./assets/Process Explorer 2.png" alt="Process Explorer 2">
 <figcaption>
 Process Explorer 2
 </figcaption>
 </figure>
 <p>Note that both <code class="inline-code">WerFaultSecure.exe</code> and
 <code class="inline-code">MsMpEng.exe</code> are suspended.</p>
-<h1 id="forensic-case-study-memory-image-indicators">Forensic case study
-(memory image indicators)</h1>
+<h2 id="forensic-case-study-memory-image-indicators">Forensic case study
+(memory image indicators)</h2>
 <p>This section documents the memory artifacts you should expect when
 <strong>EDR-Freeze</strong> is applied to a security process such as
 <code class="inline-code">MsMpEng.exe</code> (Windows Defender). All example commands are
@@ -354,16 +56,16 @@ process exists and how the PoC was executed. Instead we focus on the
 forensics uniquely reveals.</p>
 <h2 id="correlated-thread-evidence---msmpeng-werfaultsecure">Correlated
 thread evidence - MsMpEng ↔︎ WerFaultSecure</h2>
-<p>Our PIDs of interest are: 1) 3428 –&gt; <code class="inline-code">MsMpEng.exe</code> 2)
-10892 –&gt; <code class="inline-code">WerFaultSecure.exe</code> 3) 5648 –&gt;
-<code class="inline-code">EDR-Freeze_1.0</code> 4) 10724 –&gt; <code class="inline-code">PowerShell.exe</code>
+<p>Our PIDs of interest are: 1) 3428 -&gt; <code class="inline-code">MsMpEng.exe</code> 2)
+10892 -&gt; <code class="inline-code">WerFaultSecure.exe</code> 3) 5648 -&gt;
+<code class="inline-code">EDR-Freeze_1.0</code> 4) 10724 -&gt; <code class="inline-code">PowerShell.exe</code>
 (to some extent)</p>
 <p>Starting with with enumerating suspended threads, I attempted to
 utilize the <code class="inline-code">windows.suspended_threads</code> plugin for
 Volatility3, but in returns an error and no results are printed so I
 shifted to MemProcFS.</p>
 <figure class="figure">
-<img src="./assets/suspended_threads.png" alt="suspended_threads">
+<img loading="lazy" decoding="async" src="./assets/suspended_threads.png" alt="suspended_threads">
 <figcaption>
 suspended_threads
 </figcaption>
@@ -385,7 +87,7 @@ plugin to investigate the handles opened by
 <code class="inline-code">WerFaultSecure.exe</code>:</p>
 <pre class="command-line"><code>python3 vol.py -q -r pretty -f /mnt/c/MemoryDumps/win11defender.raw windows.handles --pid 10892 | grep 3428</code></pre>
 <figure class="figure">
-<img src="./assets/WerFaultSecure threads in 3428.png" alt="WerFaultSecure threads in 3428">
+<img loading="lazy" decoding="async" src="./assets/WerFaultSecure threads in 3428.png" alt="WerFaultSecure threads in 3428">
 <figcaption>
 WerFaultSecure threads in 3428
 </figcaption>
@@ -408,7 +110,7 @@ in the memory image.</p>
 referencing
 <code class="inline-code">\Device\HarddiskVolume3\Users\test\Desktop\EDR-Freeze_1.0\t.txt</code>.</p>
 <figure class="figure">
-<img src="./assets/txt file handle.png" alt="txt file handle">
+<img loading="lazy" decoding="async" src="./assets/txt file handle.png" alt="txt file handle">
 <figcaption>
 txt file handle
 </figcaption>
@@ -417,7 +119,7 @@ txt file handle
 Explorer; the file-related activity appears in the Process Explorer
 capture.</p>
 <figure class="figure">
-<img src="./assets/procexp text file.png" alt="procexp text file">
+<img loading="lazy" decoding="async" src="./assets/procexp text file.png" alt="procexp text file">
 <figcaption>
 procexp text file
 </figcaption>
@@ -429,14 +131,13 @@ a temporary file</p>
 lead - preserve the file, its timestamps, and any associated file events
 for later timeline and attribution work. Note:
 <code class="inline-code">EDR-Freeze_1.0</code> also has the same file handle.</p>
-<h2
-id="wer-dbghelp-iat---static-evidence-the-helper-can-invoke-minidumps">WER
+<h2 id="wer-dbghelp-iat---static-evidence-the-helper-can-invoke-minidumps">WER
 + dbghelp IAT - static evidence the helper can invoke minidumps</h2>
 <p>using the <code class="inline-code">windows.iat.IAT</code> plugin we can look at the
 import tables used by a binary:</p>
 <pre class="command-line"><code>python3 vol.py -q -r pretty -f /mnt/c/MemoryDumps/win11defender.raw windows.iat.IAT --pid 10892</code></pre>
 <figure class="figure">
-<img src="./assets/IAT by werfault.png" alt="IAT by werfault">
+<img loading="lazy" decoding="async" src="./assets/IAT by werfault.png" alt="IAT by werfault">
 <figcaption>
 IAT by werfault
 </figcaption>
@@ -456,7 +157,7 @@ command line arguments of our PIDs of interest and maybe glean more
 information or IOCs:</p>
 <pre class="command-line"><code>windows.cmdline --pid 10892 5648</code></pre>
 <figure class="figure">
-<img src="./assets/cmdline.png" alt="cmdline">
+<img loading="lazy" decoding="async" src="./assets/cmdline.png" alt="cmdline">
 <figcaption>
 cmdline
 </figcaption>
@@ -581,7 +282,7 @@ rule CAP_WerFaultSecure_Freeze_Technique
 }</code></pre>
 <pre><code>python3 vol.py -r pretty -f /mnt/c/MemoryDumps/win11defender.raw windows.vadyarascan.VadYaraScan --yara-file /mnt/c/MemoryDumps/CAP_WerFaultSecure_Freeze_Technique_v2.yar</code></pre>
 <figure class="figure">
-<img src="./assets/YARA binary.png" alt="YARA binary">
+<img loading="lazy" decoding="async" src="./assets/YARA binary.png" alt="YARA binary">
 <figcaption>
 YARA binary
 </figcaption>
@@ -645,19 +346,19 @@ rule BEHAVIOR_ProcessFreeze_Technique_v2
 </code></pre>
 <pre><code>python3 vol.py -r pretty -f /mnt/c/MemoryDumps/cleanwin11defender.raw windows.vadyarascan.VadYaraScan --yara-file /mnt/c/MemoryDumps/BEHAVIOR_ProcessFreeze_Technique_v2.yar</code></pre>
 <figure class="figure">
-<img src="./assets/YARA B1.png" alt="YARA B1">
+<img loading="lazy" decoding="async" src="./assets/YARA B1.png" alt="YARA B1">
 <figcaption>
 YARA B1
 </figcaption>
 </figure>
 <figure class="figure">
-<img src="./assets/YARA B2.png" alt="YARA B2">
+<img loading="lazy" decoding="async" src="./assets/YARA B2.png" alt="YARA B2">
 <figcaption>
 YARA B2
 </figcaption>
 </figure>
 <figure class="figure">
-<img src="./assets/YARA B3.png" alt="YARA B3">
+<img loading="lazy" decoding="async" src="./assets/YARA B3.png" alt="YARA B3">
 <figcaption>
 YARA B3
 </figcaption>
@@ -670,13 +371,12 @@ still contains the <code class="inline-code">EDR-Freeze_1.0</code> binary itself
 are no hits:</p>
 <pre><code>python3 vol.py -r pretty -f /mnt/c/MemoryDumps/cleanwin11defender2.raw windows.vadyarascan.VadYaraScan --yara-file /mnt/c/MemoryDumps/BEHAVIOR_ProcessFreeze_Technique_v2.yar</code></pre>
 <figure class="figure">
-<img src="./assets/YARA Clean image.png" alt="YARA Clean image">
+<img loading="lazy" decoding="async" src="./assets/YARA Clean image.png" alt="YARA Clean image">
 <figcaption>
 YARA Clean image
 </figcaption>
 </figure>
-<h2
-id="closing-thoughts---why-this-technique-matters-beyond-the-poc">Closing
+<h2 id="closing-thoughts---why-this-technique-matters-beyond-the-poc">Closing
 Thoughts - Why This Technique Matters Beyond the PoC</h2>
 <p>This investigation shows that <strong>EDR-Freeze is far more than a
 simple proof-of-concept</strong> - it demonstrates how legitimate,
@@ -722,81 +422,14 @@ them outright, it will be fascinating - and vital - to watch how these
 techniques evolve over time and how defensive strategies must adapt in
 response.</p>
 
-</div>
-</div>
-
 <!-- Resources Section -->
-<div class="panel" style="margin-top: 2rem;">
-  <h3>Resources</h3>
-  <div style="margin-top: 1rem;">
+<div class="panel">
+  <h3 id="resources">Resources</h3>
+  <div>
     <p><a href="https://www.youtube.com/watch?v=AvsLJKbCkWU" target="_blank" rel="noopener"><strong>PPL (Protected) Processes</strong></a></p>
-    
+
     <p><a href="https://www.zerosalarium.com/2025/09/EDR-Freeze-Puts-EDRs-Antivirus-Into-Coma.html" target="_blank" rel="noopener"><strong>EDR-Freeze: A Tool That Puts EDRs And Antivirus Into A Coma State</strong></a></p>
   </div>
 </div>
 
-<footer>
-  <p>&copy; 2025 Tracepoint — Created by Itamar Hällström</p>
-  <div class="social-links" style="margin-top: 1rem;">
-    <a href="https://github.com/itamarhall" target="_blank" rel="noopener" style="margin: 0 1rem;">GitHub</a>
-    <a href="https://www.linkedin.com/in/itamarhallstr/" target="_blank" rel="noopener" style="margin: 0 1rem;">LinkedIn</a>
-    <a href="mailto:itamarhallstr@gmail.com" style="margin: 0 1rem;">Email</a>
-  </div>
-</footer>
-</div>
-<div id="lightbox" class="lightbox" aria-hidden="true">
-  <button class="btn close" aria-label="Close">×</button>
-  <button class="btn prev" aria-label="Previous">❮</button>
-  <img id="lb-img" alt="">
-  <div id="lb-cap" class="caption"></div>
-  <button class="btn next" aria-label="Next">❯</button>
-</div>
-<script>
-
-(() => {
-  const figs = Array.from(document.querySelectorAll('.figure'));
-  const imgs = figs.map(f => f.querySelector('img')).filter(Boolean);
-  const lb   = document.getElementById('lightbox');
-  const lbi  = document.getElementById('lb-img');
-  const lbc  = document.getElementById('lb-cap');
-  const btnPrev = lb.querySelector('.prev');
-  const btnNext = lb.querySelector('.next');
-  const btnClose= lb.querySelector('.close');
-  let i = 0;
-  const show = (idx) => {
-    i = (idx + imgs.length) % imgs.length;
-    const img = imgs[i];
-    lbi.src = img.dataset.full || img.src;
-    lbi.alt = img.alt || '';
-    const capEl = figs[i].querySelector('figcaption');
-    lbc.textContent = capEl ? capEl.textContent : '';
-    lb.classList.add('show');
-    lb.setAttribute('aria-hidden','false');
-  };
-  const close = () => {
-    lb.classList.remove('show');
-    lb.setAttribute('aria-hidden','true');
-    setTimeout(() => { lbi.removeAttribute('src'); }, 200);
-  };
-  imgs.forEach((img, idx) => {
-    img.addEventListener('click', () => show(idx));
-  });
-  btnPrev.addEventListener('click', (e) => { e.stopPropagation(); show(i-1); });
-  btnNext.addEventListener('click', (e) => { e.stopPropagation(); show(i+1); });
-  btnClose.addEventListener('click', (e) => { e.stopPropagation(); close(); });
-  lb.addEventListener('click', (e) => { if (e.target === lb) close(); });
-  window.addEventListener('keydown', (e) => {
-    if (!lb.classList.contains('show')) return;
-    if (e.key === 'Escape') close();
-    if (e.key === 'ArrowRight') show(i+1);
-    if (e.key === 'ArrowLeft')  show(i-1);
-  });
-})();
-
-
-
-</script>
-<script src="/Tracepoint/js/theme.js?v=4"></script>
-<script src="/Tracepoint/js/main.js?v=4"></script>
-</body>
-</html>
+<div class="article-end"><p class="eyebrow">Continue exploring</p><a href="/Tracepoint/blog/">Back to the research journal ↗</a></div></article></div></main><footer class="site-footer"><div><a class="brand" href="/Tracepoint/">tracepoint<span class="brand-dot">/</span></a><p>Independent notes on digital evidence.<br>Research by Itamar Hällström.</p></div><div class="footer-links"><a href="/Tracepoint/blog/">Research</a><a href="/Tracepoint/projects/">Projects</a><a href="/Tracepoint/certifications/">Certifications</a><a href="/Tracepoint/contact/">Contact</a><a href="https://github.com/itamarhall">GitHub ↗</a><a href="https://www.linkedin.com/in/itamarhallstr/">LinkedIn ↗</a></div><div class="footer-bottom"><span>© 2026 Tracepoint</span><span>Observe. Investigate. Document.</span><a href="#top">Back to top ↑</a></div></footer></body></html>

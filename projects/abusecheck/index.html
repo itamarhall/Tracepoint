@@ -1,85 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AbuseCheck | Tracepoint</title>
-  <!-- No-flash theme boot - must be first -->
-  <script src="/Tracepoint/js/theme-boot.js?v=4"></script>
-  <link rel="stylesheet" href="/Tracepoint/css/styles.css?v=4">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    /* Additional styles for this specific page */
-    .back {
-      max-width: 900px;
-      margin: 14px auto -4px;
-      padding: 0 16px;
-    }
-    .back a {
-      color: #ffffff;
-      text-decoration: none;
-      border-bottom: 1px dotted #ffffff;
-    }
-    /* Mini-terminal for command examples */
-    .mini-term {
-      background: #000;
-      border: 1px dashed var(--accent-purple-border);
-      border-radius: 8px;
-      padding: 12px 14px;
-      margin: 10px 0;
-      overflow: auto;
-    }
-    .mini-term .command {
-      color: var(--text-primary);
-      margin: 0 0 6px 0;
-    }
-    .mini-term .output {
-      color: var(--text-secondary);
-      margin: 0;
-    }
-    /* Inline flag badges */
-    code.flag {
-      background: #000;
-      color: var(--text-primary);
-      border: 1px solid var(--accent-purple-border);
-      padding: 1px 6px;
-      border-radius: 4px;
-    }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>Tracepoint</h1>
-    <nav>
-      <a href="/Tracepoint/">Home</a>
-      <a href="/Tracepoint/about/">About</a>
-      <a href="/Tracepoint/blog/">Blog</a>
-      <a href="/Tracepoint/projects/" class="active">Projects</a>
-      <a href="/Tracepoint/certifications/">Certifications</a>
-      <a href="/Tracepoint/contact/">Contact</a>
-    </nav>
-  </header>
-  
-  <!-- Theme Toggle -->
-  <button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme">🌙</button>
-
-  <div class="back"><a href="../">&larr; Back to Projects</a></div>
-
-  <!-- Terminal-style hero block -->
-  <div class="terminal">
-    <p class="command">$ echo "AbuseCheck"</p>
-    <p class="output">
-      <strong>AbuseCheck</strong> is a bulk IP reputation tool that queries the AbuseIPDB API to
-      determine the risk level of IP addresses. It deduplicates inputs, skips
-      internal addresses, and produces CSV/TXT reports plus a visual bar chart.
-      API keys can be stored securely for repeat runs.
-    </p>
-    <p class="command">$</p><span class="blink">_</span>
-  </div>
-
-  <div class="panel">
+<!doctype html><html lang="en" id="top"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#101419"><title>AbuseCheck | Tracepoint</title><meta name="description" content="Bulk IP reputation enrichment with AbuseIPDB."><link rel="canonical" href="https://itamarhall.github.io/Tracepoint/projects/abusecheck/"><meta property="og:title" content="AbuseCheck"><meta property="og:description" content="Bulk IP reputation enrichment with AbuseIPDB."><meta property="og:type" content="website"><link rel="icon" href="/Tracepoint/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/Tracepoint/css/styles.css?v=20261212"><script src="/Tracepoint/js/main.js?v=20261212" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="header-inner"><a class="brand" href="/Tracepoint/" aria-label="Tracepoint home"><span class="brand-mark" aria-hidden="true">t<span>.</span></span>tracepoint<span class="brand-dot">/</span></a><nav aria-label="Main navigation"><a href="/Tracepoint/blog/" >Research</a><a href="/Tracepoint/projects/" aria-current="page">Projects</a><a href="/Tracepoint/about/" >About</a><a href="/Tracepoint/contact/" >Contact</a></nav><a class="header-link" href="https://github.com/itamarhall">GitHub <span aria-hidden="true">↗</span></a></div></header><main id="main"><section class="page-intro"><p class="eyebrow">Projects / Python</p><h1>AbuseCheck.</h1><p class="lead">Turn a list of public IP addresses into structured reputation reports with AbuseIPDB.</p></section><div class="actions"><a class="button" href="https://github.com/itamarhall/AbuseCheck">View source ↗</a><a href="https://github.com/itamarhall/AbuseCheck/releases">Download a release ↗</a></div><section class="section prose narrow"><div class="panel">
     <h3>Overview</h3>
     <p>
       AbuseCheck automates bulk lookups against AbuseIPDB for public IPs,
@@ -104,13 +23,13 @@
   <div class="panel">
     <h3>Installation</h3>
     <div class="mini-term">
-      <p class="command">$ echo "Clone &amp; install (Python)"</p>
+
       <pre class="output">git clone https://github.com/itamarhall/AbuseCheck.git
 cd AbuseCheck
 pip install -r requirements.txt</pre>
     </div>
     <div class="mini-term">
-      <p class="command">$ echo "Binary (no Python required)"</p>
+
       <p class="output">Download from <a href="https://github.com/itamarhall/AbuseCheck/releases" target="_blank" rel="noopener">Releases</a></p>
     </div>
   </div>
@@ -118,15 +37,15 @@ pip install -r requirements.txt</pre>
   <div class="panel">
     <h3>Usage</h3>
     <div class="mini-term">
-      <p class="command">$ echo "Show help"</p>
+
       <pre class="output">python3 AbuseCheck.py -H</pre>
     </div>
     <div class="mini-term">
-      <p class="command">$ echo "Run with IP list"</p>
+
       <pre class="output">python3 AbuseCheck.py -f ips.txt -API YOUR_API_KEY -out ./results</pre>
     </div>
     <div class="mini-term">
-      <p class="command">$ echo "Use a key file"</p>
+
       <pre class="output">python3 AbuseCheck.py -f ips.txt -APIf ./abuseipdb.key -out ./results</pre>
     </div>
   </div>
@@ -139,16 +58,4 @@ pip install -r requirements.txt</pre>
     </p>
   </div>
 
-  <footer>
-    <p>&copy; 2025 Tracepoint — Created by Itamar Hällström</p>
-    <div class="social-links" style="margin-top: 1rem;">
-      <a href="https://github.com/itamarhall" target="_blank" rel="noopener" style="margin: 0 1rem;">GitHub</a>
-      <a href="https://www.linkedin.com/in/itamarhallstr/" target="_blank" rel="noopener" style="margin: 0 1rem;">LinkedIn</a>
-      <a href="mailto:itamarhallstr@gmail.com" style="margin: 0 1rem;">Email</a>
-    </div>
-  </footer>
-  
-  <script src="/Tracepoint/js/theme.js?v=4"></script>
-  <script src="/Tracepoint/js/main.js?v=4"></script>
-</body>
-</html>
+  </section></main><footer class="site-footer"><div><a class="brand" href="/Tracepoint/">tracepoint<span class="brand-dot">/</span></a><p>Independent notes on digital evidence.<br>Research by Itamar Hällström.</p></div><div class="footer-links"><a href="/Tracepoint/blog/">Research</a><a href="/Tracepoint/projects/">Projects</a><a href="/Tracepoint/certifications/">Certifications</a><a href="/Tracepoint/contact/">Contact</a><a href="https://github.com/itamarhall">GitHub ↗</a><a href="https://www.linkedin.com/in/itamarhallstr/">LinkedIn ↗</a></div><div class="footer-bottom"><span>© 2026 Tracepoint</span><span>Observe. Investigate. Document.</span><a href="#top">Back to top ↑</a></div></footer></body></html>
